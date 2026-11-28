@@ -6,18 +6,20 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Line } from "react-chartjs-2";
-import {
-  CategoryScale, Chart as ChartJS, LinearScale, LineElement, PointElement,
-  Tooltip,
-} from "chart.js";
+import dynamic from "next/dynamic";
 import { getDeepDive, getOverview, DeepDive, FundOverview } from "@/lib/api";
+import type { ChartBar } from "@/components/PriceChart";
+
+const PriceChart = dynamic(() => import("@/components/PriceChart"),
+  { ssr: false, loading: () => (
+      <div className="nd-card p-6 animate-pulse text-sm">
+        Loading chart…
+      </div>
+    ) });
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement,
-                 Tooltip);
 
 function displayName(symbol: string, realName?: string | null) {
   const m = symbol.match(/^SYN0*(\d+)$/);
@@ -32,7 +34,6 @@ export default function StockPage() {
   const [dd, setDd] = useState<DeepDive | null>(null);
   const [ov, setOv] = useState<FundOverview | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [range, setRange] = useState("All");
   useEffect(() => {
     if (!fund || !symbol) return;
     getDeepDive(fund, symbol).then(setDd).catch(
@@ -40,18 +41,23 @@ export default function StockPage() {
     getOverview(fund).then(setOv).catch(() => setOv(null));
   }, [fund, symbol]);
 
-  const candles = useMemo(() => {
-    // deep_dive returns candles as a polars frame; the API serialises it
-    // via default=str, so the web side renders only what arrived as a
-    // table-shaped payload. If unavailable, show the honest empty state.
-    const c = dd?.candles as { columns?: string[]; rows?: unknown[][] } |
-      string | undefined;
-    if (c && typeof c === "object" && Array.isArray((c as { rows?: unknown[] }).rows)) {
-      return (c as { rows: unknown[][] }).rows;
-    }
-    return null;
+  // WEB-FEAT-1: candles arrive as [{date, close, high, low, volume}]
+  // dicts (deep_dive to_dicts -> JSON). Map into ChartBar[] for
+  // <PriceChart>. Only stored values — never invented.
+  const bars = useMemo<ChartBar[]>(() => {
+    const c = dd?.candles as ChartBar[] | undefined;
+    if (!Array.isArray(c)) return [];
+    return c.map((b) => ({ date: String(b.date),
+      open: b.open ?? null, high: b.high ?? null,
+      low: b.low ?? null, close: Number(b.close),
+      volume: b.volume ?? null }));
   }, [dd]);
 
+  const labels = dd?.market_labels
+    ?? ov?.market_labels
+    ?? { market_id: "", market_name: "", currency_code: "", timezone: "" };
+  const dark = typeof document !== "undefined"
+    && document.documentElement.classList.contains("dark");
   return (
     <Shell>
       <ApiErrorBanner />
@@ -71,20 +77,12 @@ export default function StockPage() {
         dd && (
           <>
             <div className="nd-card p-4 mt-3">
-              <div className="flex gap-2 items-center mb-2">
-                {["All", "Last 10", "Last 30"].map((r) => (
-                  <button key={r} onClick={() => setRange(r)}
-                    className="rounded-full px-3 py-1 text-sm"
-                    style={{
-                      border: range === r ? "1px solid var(--accent)"
-                        : "1px solid var(--border-card)",
-                      color: range === r ? "var(--accent)"
-                        : "var(--text-secondary)",
-                    }}>{r}</button>
-                ))}
-              </div>
-              {candles ? (
-                <StockChart candles={candles} range={range} />
+              {bars.length > 0 ? (
+                <PriceChart bars={bars}
+                  currencyCode={labels?.currency_code ?? ""}
+                  dark={dark}
+                  storageKey={`stock-${symbol}`}
+                  ariaLabel={`Price chart for ${displayName(symbol, dd?.resolved_name)}`} />
               ) : (
                 <div className="text-sm" style={{ color: "var(--text-muted)" }}>
                   no stored price data for this symbol in this fund
@@ -146,24 +144,3 @@ export default function StockPage() {
   );
 }
 
-function StockChart({ candles, range }: {
-  candles: unknown[][]; range: string }) {
-  const pts = range === "Last 10" ? candles.slice(-10)
-    : range === "Last 30" ? candles.slice(-30) : candles;
-  const dates = pts.map((r) => String(r[0]));
-  const closes = pts.map((r) => Number(r[1]));
-  return (
-    <Line
-      data={{
-        labels: dates,
-        datasets: [{ data: closes, borderColor: "#0e9488", pointRadius: 0 }],
-      }}
-      options={{
-        responsive: true,
-        plugins: { legend: { display: false } },
-        scales: { x: { ticks: { maxTicksLimit: 8 } } },
-      }}
-      height={220}
-    />
-  );
-}

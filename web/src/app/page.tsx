@@ -5,18 +5,19 @@
 // needs-attention. Mandatory wording everywhere.
 
 import { useEffect, useState } from "react";
-import { Line } from "react-chartjs-2";
-import {
-  CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement,
-  PointElement, Tooltip,
-} from "chart.js";
+import dynamic from "next/dynamic";
 import { getNav, getOverview, fmtMoney, NavSeries } from "@/lib/api";
+import type { ChartBar } from "@/components/PriceChart";
+
+const PriceChart = dynamic(() => import("@/components/PriceChart"),
+  { ssr: false, loading: () => (
+      <div className="animate-pulse text-sm" style={{
+        color: "var(--text-muted)" }}>Loading chart…</div>
+    ) });
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement,
-                 Filler, Tooltip);
 
 function BannerStrip({ ov }: {
   ov: NonNullable<Awaited<ReturnType<typeof getOverview>>> }) {
@@ -106,24 +107,13 @@ function DashboardInner() {
         </div>
         <div className="nd-card p-5">
           {navPts.length >= 2 ? (
-            <Line
-              data={{
-                labels: navPts.map((p) => p.session),
-                datasets: [{
-                  data: navPts.map((p) => p.equity),
-                  borderColor: "#0e9488",
-                  fill: true,
-                  backgroundColor: "rgba(14, 148, 136, 0.12)",
-                  pointRadius: 0, tension: 0.25,
-                }],
-              }}
-              options={{
-                responsive: true,
-                plugins: { legend: { display: false } },
-                scales: { x: { display: false } },
-              }}
-              height={200}
-            />
+            <PriceChart
+              bars={navPts.map((p) => ({ date: p.session,
+                close: p.equity }))}
+              currencyCode=""
+              dark={false}
+              storageKey="nav"
+              ariaLabel="NAV chart (fund value per recorded session)" />
           ) : (
             <div className="text-sm" style={{ color: "var(--text-muted)" }}>
               no NAV series yet — run <code>nd paper tick</code>
