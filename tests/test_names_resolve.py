@@ -92,16 +92,15 @@ def test_malformed_fallback_ignored_gracefully(monkeypatch, tmp_path):
 def test_ten_plus_real_names_resolved(monkeypatch, tmp_path):
     """Non-vacuity: >= 10 real-ticker names resolved from the owner's
     stored refresh file (created by nd data names refresh)."""
+    import csv
+
+    import pytest
+
     from niveshdristi.names.refresh import names_dir, status
 
     st = status(names_dir())
     if not st.get("stored"):
-
-        class _Skip(Exception):
-            pass
-
-        raise _Skip()  # handled below
-    import csv
+        pytest.skip("no stored names file on this machine")
     p = Path(st["path"]) / "company_names.csv"
     with open(p, encoding="utf-8") as f:
         rows = {r["ticker"]: r["name"] for r in csv.DictReader(f)}
