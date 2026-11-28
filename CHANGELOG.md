@@ -3,6 +3,17 @@
 All notable changes to the rebuild branch `rebuild/v2`. Format loosely
 follows Keep a Changelog; dates are the commit dates from git log.
 
+## [WEB-FEAT-1 — pro chart] 2026-11-28
+
+- lightweight-charts 5.2.1 (Apache-2.0): PriceChart component with
+  Line/Candle toggle, crosshair tooltip (exact date, O/H/L/C, volume,
+  change arrow+word), drag-pan, wheel/pinch zoom, range pills,
+  Reset, keyboard, volume histogram, dark/light, honest candle-
+  disabled message, 'Stored snapshots only; not live' label.
+- Integrated into Stock detail + Dashboard NAV card; Chart.js and
+  react-chartjs-2 dropped (zero usages).
+- 2000-candle perf: pan 20.6ms / zoom 39.2ms avg.
+
 ## [NAMES-API-1 — exchange names via explicit refresh] 2026-11-28
 
 - `nd data names refresh` downloads the official NSE equity master

@@ -88,6 +88,11 @@ proposed (needs approval): move the worktree outside the tree
 ($RUNNER_TEMP) in ci.yml. CI run status: NOT VERIFIED (push deferred
 pending that approval).
 
+## WEB-FEAT-1 update (2026-11-28)
+
+Pro chart (lightweight-charts) integrated into Stock detail +
+Dashboard NAV. CI green on 91b2fe1.
+
 ## NAMES-API-1 update (2026-11-28)
 
 Exchange company names via the explicit nd data names refresh command

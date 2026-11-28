@@ -1,3 +1,23 @@
+# WEB-FEAT-1 — pro chart (2026-11-28)
+
+S0: candles are DAILY from stored snapshots (date/close/high/low/volume
+per bar, no intraday time, no open field in demo funds). Library
+decision: lightweight-charts 5.2.1 (TradingView, Apache-2.0) — native
+candlestick, crosshair with labels, drag-pan, wheel/pinch zoom;
+Chart.js+financial would need three plugins plus a custom crosshair.
+
+Commits: 6419049 PriceChart component (line/candle toggle, crosshair
+tooltip with date+O/H/L/C+change arrow+word, range pills, keyboard,
+volume histogram, dark/light, honest candle-disabled message);
+1a409a4 Stock detail + Dashboard NAV integration; b3f16ea drop
+chart.js/react-chartjs-2 (zero usages); 91b2fe1 perf page.
+
+S2 perf: 2000 candles pan avg 20.6ms / zoom avg 39.2ms. S4: Playwright
+verified crosshair (exact date 2026-09-08 Close 121.81 INR matches the
+API's 121.805282), drag-pan, wheel zoom, Reset; candle disabled with
+the honest message on demo funds (no open in snapshots); zero console
+errors; all requests loopback.
+
 # NAMES-API-1 — exchange name lists via an explicit refresh (2026-11-28)
 
 S0 probes: NSE equity master 200 text/csv 2636 rows from BOTH
