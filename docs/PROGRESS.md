@@ -1,3 +1,17 @@
+# EXPLORER-1 — Market Explorer (2026-11-28)
+
+src/niveshdristi/explore/service.py: fetch_history(symbol, period)
+-> {bars, meta, banner, source, from_cache, cache_age_s}; rate limit
+(min 2s, max 30/hour); 12h TTL cache in NDR_EXPLORE_DIR; atomic
+writes; symbol validation ^[A-Z0-9&-]{1,20}$; typed ExploreError.
+
+webapi: GET /api/explore + /api/explore-limits. Web: /explorer page.
+CLI: nd data explore. Commits: fd2a850, 0158e73, e9c0a61, 535c617,
+397ad61. Fresh-clone sim GATE PASS 41/41 (792 passed, 1 xfail).
+Playwright: search "reli" -> dropdown, load RELIANCE -> candles
+visible, crosshair matches stored values, no console errors,
+loopback-only requests.
+
 # WEB-FEAT-1 — pro chart (2026-11-28)
 
 S0: candles are DAILY from stored snapshots (date/close/high/low/volume

@@ -88,6 +88,12 @@ proposed (needs approval): move the worktree outside the tree
 ($RUNNER_TEMP) in ci.yml. CI run status: NOT VERIFIED (push deferred
 pending that approval).
 
+## EXPLORER-1 update (2026-11-28)
+
+Market Explorer added: search any NSE stock by name, load real daily
+candles from yfinance (unverified third-party, cached outside the
+repo, rate-limited, clearly labelled). CI green on 397ad61.
+
 ## WEB-FEAT-1 update (2026-11-28)
 
 Pro chart (lightweight-charts) integrated into Stock detail +

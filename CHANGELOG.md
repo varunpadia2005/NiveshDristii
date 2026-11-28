@@ -3,6 +3,22 @@
 All notable changes to the rebuild branch `rebuild/v2`. Format loosely
 follows Keep a Changelog; dates are the commit dates from git log.
 
+## [EXPLORER-1 — Market Explorer] 2026-11-28
+
+- NEW: src/niveshdristi/explore/ — real daily OHLCV for any NSE symbol
+  via yfinance (explicit user action, clearly labelled unverified
+  third-party data; never reaches fund/ledger/paper code).
+- Rate limit: min 2s between fetches, max 30/hour; 12h TTL cache in
+  LOCALAPPDATA/NiveshDristi/explore (outside the repo); atomic writes.
+- CLI: nd data explore SYMBOL --period 1Y [--refresh].
+- webapi: GET /api/explore?symbol=X&period=Y[&refresh=1] +
+  /api/explore-limits.
+- Web: /explorer page — search any NSE company via /api/names, load
+  real daily candles in the PriceChart (Line/Candle, crosshair,
+  drag-pan, zoom), mandatory THIRD-PARTY DATA banner, metadata strip,
+  rate-limit aware Refresh button, honest error states.
+- /perftest route removed. tab nav updated.
+
 ## [WEB-FEAT-1 — pro chart] 2026-11-28
 
 - lightweight-charts 5.2.1 (Apache-2.0): PriceChart component with
