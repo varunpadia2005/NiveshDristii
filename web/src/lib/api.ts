@@ -103,6 +103,38 @@ export function getNamesStatus():
       path?: string; hint?: string }> {
   return getJson("names-status");
 }
+export const EXPLORE_BANNER = "THIRD-PARTY DATA (yfinance), "
+  + "UNVERIFIED, DELAYED OR INCOMPLETE POSSIBLE, NOT FUND DATA, "
+  + "NOT INVESTMENT ADVICE";
+
+export interface ExploreBar {
+  date: string; open: number | null; high: number | null;
+  low: number | null; close: number; volume: number;
+}
+export interface ExploreResult {
+  bars: ExploreBar[];
+  meta: { symbol: string; provider_symbol: string;
+          fetched_at: string; rows: number;
+          first_date: string; last_date: string };
+  banner: string; source: string;
+  from_cache: boolean; cache_age_s: number;
+  limits: { recent_fetches: number; max_per_hour: number;
+            min_interval_s: number;
+            seconds_until_next_fetch: number };
+}
+export function getExplore(symbol: string, period: string,
+                           refresh = false):
+    Promise<ExploreResult> {
+  return getJson(`explore?symbol=${encodeURIComponent(symbol)}` +
+    `&period=${encodeURIComponent(period)}` +
+    (refresh ? "&refresh=1" : ""));
+}
+export function getExploreLimits():
+    Promise<{ recent_fetches: number; max_per_hour: number;
+              min_interval_s: number;
+              seconds_until_next_fetch: number }> {
+  return getJson("explore-limits");
+}
 export function listFunds(): Promise<{ funds: string[] }> {
   return getJson("funds");
 }

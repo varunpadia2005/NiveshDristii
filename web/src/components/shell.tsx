@@ -20,7 +20,8 @@ import { useFundCtx } from "@/app/providers";
 
 const TABS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/watchlist", label: "Explore", icon: Search },
+  { href: "/explorer", label: "Explorer", icon: Globe2 },
+  { href: "/watchlist", label: "Watchlist", icon: Search },
   { href: "/holdings", label: "Holdings", icon: Wallet },
   { href: "/orders", label: "Orders", icon: ArrowLeftRight },
   { href: "/market", label: "Market", icon: Globe2 },
