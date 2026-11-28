@@ -69,8 +69,14 @@ def resolve_fund(base: str | Path, fund: str | None) -> Path:
 _KNOWN_ENDPOINTS = frozenset({
     "funds", "overview", "nav", "watchlist", "signals", "market",
     "holdings", "orders", "paper", "deepdive", "backtest", "settings",
-    "names", "names-status",
+    "names", "names-status", "explore", "explore-limits",
 })
+
+
+def rate_limit_state_pub() -> dict:
+    from niveshdristi.explore.service import rate_limit_state
+
+    return rate_limit_state()
 
 
 def call_service(name: str, base: str, fund: str | None,
@@ -82,8 +88,27 @@ def call_service(name: str, base: str, fund: str | None,
     if name not in _KNOWN_ENDPOINTS:
         raise ApiError(404, f"unknown endpoint: {name!r}",
                        "see the endpoint list in web/README.md")
+    query_all = parse_qs(urlparse(query).query)
     if name == "funds":
         return {"funds": list_funds(base)}
+    if name == "explore":
+        from niveshdristi.explore.service import (
+            ExploreError as _EE,
+        )
+        from niveshdristi.explore.service import (
+            fetch_history as _fetch_history,
+        )
+
+        sym = (query_all.get("symbol") or [""])[0]
+        period = (query_all.get("period") or ["1Y"])[0]
+        do_refresh = (query_all.get("refresh") or ["0"])[0] == "1"
+        try:
+            result = _fetch_history(sym, period, refresh=do_refresh)
+        except _EE as exc:
+            raise ApiError(exc.status, exc.error, exc.hint) from exc
+        return {**result, "limits": rate_limit_state_pub()}
+    if name == "explore-limits":
+        return rate_limit_state_pub()
     if name == "names":
         from niveshdristi.names.resolve import search as names_search
 
