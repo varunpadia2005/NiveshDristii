@@ -1,3 +1,23 @@
+# NAMES-API-1 — exchange name lists via an explicit refresh (2026-11-28)
+
+S0 probes: NSE equity master 200 text/csv 2636 rows from BOTH
+archives.nseindia.com and nsearchives.nseindia.com; BSE
+api.bseindia.com returns the homepage HTML / 403 Access Denied
+(bot-gate) — BSE NOT AVAILABLE, NSE-only for now (the refresh command
+supports --source bse and reports the typed error).
+
+Commits: 46fff61 parser+merge; bac2541 fetch/sanity/storage; 0ab942c
+CLI (nd data names refresh/status); 8d82c14 resolver+webapi+web;
+d992123+fdc7305 Streamlit seam; ff1ee53 resolver moved into services
+(boundary-clean); 82d4fb4+fa83369 test fixes (CI named the hand-rolled
+_Skip). Mutations: ISIN-merge break -> FAIL; sanity-check removal ->
+truncated-file test FAIL.
+
+Real run for the owner: nd data names refresh into
+C:/Users/HP/AppData/Local/NiveshDristi/names - 2636 names;
+spot-checked RELIANCE/TCS/INFY/HDFCBANK/ICICIBANK/SBIN/ITC/LT/
+BHARTIARTL/KOTAKBANK - all correct names from the NSE response.
+
 # WEB-FIX-1 — web UI stuck on Loading (2026-11-28)
 
 Reproduction (fresh clone, npm run dev): dropdown empty + Loading

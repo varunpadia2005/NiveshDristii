@@ -3,6 +3,19 @@
 All notable changes to the rebuild branch `rebuild/v2`. Format loosely
 follows Keep a Changelog; dates are the commit dates from git log.
 
+## [NAMES-API-1 — exchange names via explicit refresh] 2026-11-28
+
+- `nd data names refresh` downloads the official NSE equity master
+  (2636 names verified) and stores them OUTSIDE the repo
+  (LOCALAPPDATA/NiveshDristi/names); BSE currently bot-blocked
+  (403) and reported per-source as BSE NOT AVAILABLE.
+- `nd data names status` shows counts/sources/retrieval time.
+- Resolver seam (services/names_view.py) feeds both UIs: web navbar
+  search finds any listed company by name or ticker (ranked, debounced,
+  aborts stale requests); webapi gained GET /api/names + /api/names-status
+  and name fields on watchlist/holdings rows; Streamlit display_name
+  uses the stored names.
+
 ## [Phase 20-WEB — Next.js frontend] 2026-11-22
 
 - src/niveshdristi/webapi: stdlib http.server JSON API — GET only,

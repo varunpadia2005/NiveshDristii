@@ -88,6 +88,12 @@ proposed (needs approval): move the worktree outside the tree
 ($RUNNER_TEMP) in ci.yml. CI run status: NOT VERIFIED (push deferred
 pending that approval).
 
+## NAMES-API-1 update (2026-11-28)
+
+Exchange company names via the explicit nd data names refresh command
+(NSE 2636 rows stored outside the repo; BSE bot-blocked, reported);
+resolver seam feeds both UIs.
+
 ## Phase 20-WEB update (2026-11-22)
 
 Next.js frontend added (web/, loopback API in src/niveshdristi/webapi);
