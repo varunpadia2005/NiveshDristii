@@ -19,8 +19,9 @@ from niveshdristi.explore.service import (
     validate_symbol,
 )
 
-_CATEGORIES = {"Date": [], "Open": [], "High": [], "Low": [],
-               "Close": [], "Volume": []}
+_CATEGORIES: dict[str, list] = {
+    "Date": [], "Open": [], "High": [], "Low": [],
+    "Close": [], "Volume": []}
 
 
 def _fake_pd(rows: int = 30, with_open: bool = True):
