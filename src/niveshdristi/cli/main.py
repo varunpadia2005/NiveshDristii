@@ -296,6 +296,42 @@ def names_status(
              "csv_rows": st.get("csv_rows")}, ctx.obj["json_output"])
 
 
+@data_app.command("explore")
+def data_explore(
+    ctx: typer.Context,
+    symbol: str = typer.Argument(..., help="NSE ticker (e.g. RELIANCE)"),
+    period: str = typer.Option("1Y", "--period", help="1M/3M/6M/1Y/5Y/max"),
+    refresh: bool = typer.Option(False, "--refresh",
+                                 help="bypass the cache within the rate limit"),
+    store: str | None = typer.Option(
+        None, "--store", help="Override the explore cache directory "
+        "(default: NDR_EXPLORE_DIR or the platform data dir)"),
+    bars: bool = typer.Option(False, "--bars",
+                              help="dump the bar list (not just a summary)"),
+) -> None:
+    """Fetch real daily OHLCV for SYMBOL via yfinance (explicit
+    network call, clearly labelled unverified third-party data).
+    Results are cached in NDR_EXPLORE_DIR (outside the repo)."""
+    from niveshdristi.explore.service import (
+        ExploreError,
+        explore_dir,
+    )
+    from niveshdristi.explore.service import (
+        fetch_history as _fh,
+    )
+
+    target = Path(store) if store else explore_dir()
+    try:
+        result = _fh(symbol, period, refresh=refresh, store=target)
+    except ExploreError as exc:
+        _output({"status": "error", "error": exc.error, "hint": exc.hint},
+                ctx.obj["json_output"])
+        raise typer.Exit(code=1) from exc
+    payload = {k: v for k, v in result.items()
+               if k != "bars"} if not bars else result
+    _output(payload, ctx.obj["json_output"])
+
+
 @data_app.command("fetch")
 def data_fetch(
     ctx: typer.Context,
