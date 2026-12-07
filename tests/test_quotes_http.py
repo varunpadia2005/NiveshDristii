@@ -123,3 +123,98 @@ def test_missing_fields_and_rate_limit(monkeypatch):
     with pytest.raises(RateLimitedError):
         provider.get_quotes(["AAA"], "NSE")
     assert not provider.is_market_open("NSE", datetime.now(UTC))
+
+
+@pytest.mark.parametrize(
+    ("section", "value"),
+    [
+        ("auth", None),
+        ("batch", []),
+        ("mapping", {}),
+        ("rate_limit", {"min_interval_s": -1, "max_per_minute": 1}),
+        ("errors", {}),
+        ("calendar", "bad"),
+        ("base_url", 42),
+    ],
+)
+def test_malformed_shapes_are_typed(section, value):
+    p = profile()
+    p[section] = value
+    with pytest.raises(ConfigurationError):
+        validate_profile(p)
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"),
+    [
+        (401, AuthError),
+        (403, AuthError),
+        (429, RateLimitedError),
+        (
+            404,
+            __import__(
+                "niveshdristi.quotes.errors", fromlist=["UnknownSymbolError"]
+            ).UnknownSymbolError,
+        ),
+        (500, UpstreamError),
+    ],
+)
+def test_http_error_mapping(monkeypatch, status, kind):
+    monkeypatch.setenv("NDR_QUOTES_API_KEY", "synthetic-placeholder")
+    provider = HttpQuoteProvider(profile(), sender=lambda _: (status, {}, b"synthetic error"))
+    with pytest.raises(kind):
+        provider.get_quotes(["AAA"], "NSE")
+
+
+@pytest.mark.parametrize("style", ["comma", "repeated", "single"])
+@pytest.mark.parametrize("auth_kind", ["header", "query", "bearer"])
+def test_batch_styles_and_auth_placement(monkeypatch, style, auth_kind):
+    from urllib.parse import parse_qs, urlsplit
+
+    monkeypatch.setenv("NDR_QUOTES_API_KEY", "synthetic-only/value")
+    p = profile()
+    p["batch"]["style"] = style
+    p["auth"]["kind"] = auth_kind
+    calls = []
+
+    def sender(req):
+        calls.append(req)
+        if auth_kind == "query":
+            assert parse_qs(urlsplit(req.url).query)["X-Key"] == ["synthetic-only/value"]
+        else:
+            assert (
+                req.headers["X-Key"]
+                == ("Bearer " if auth_kind == "bearer" else "") + "synthetic-only/value"
+            )
+        rows = json.loads(body())["rows"]
+        if style == "single":
+            rows = [rows[len(calls) - 1]]
+        if style == "repeated":
+            assert parse_qs(urlsplit(req.url).query)["symbols"] == ["NSE:AAA", "NSE:BBB", "NSE:CCC"]
+        return 200, {}, json.dumps({"rows": rows}).encode()
+
+    rows = HttpQuoteProvider(p, sender=sender).get_quotes(["AAA", "BBB", "CCC"], "NSE")
+    assert [r.last for r in rows] == [100, 101, 102]
+    assert len(calls) == (3 if style == "single" else 1)
+
+
+def test_json_pointers_calendar_and_token_expired(monkeypatch):
+    from niveshdristi.quotes.errors import TokenExpiredError
+
+    monkeypatch.setenv("NDR_QUOTES_API_KEY", "synthetic-placeholder")
+    p = profile()
+    p["mapping"] = {k: "/" + v.replace(".", "/") for k, v in p["mapping"].items()}
+    p["calendar"] = [
+        {
+            "exchange": "NSE",
+            "opens_at": "2026-12-07T09:00:00+05:30",
+            "closes_at": "2026-12-07T16:00:00+05:30",
+        }
+    ]
+    provider = HttpQuoteProvider(p, sender=lambda _: (200, {}, body()))
+    assert len(provider.get_quotes(["AAA", "BBB", "CCC"], "NSE")) == 3
+    assert provider.is_market_open("NSE", datetime.fromisoformat("2026-12-07T12:00:00+05:30"))
+    p["errors"]["token_expired_marker"] = "expired"
+    provider = HttpQuoteProvider(p, sender=lambda _: (401, {}, b"expired"))
+    with pytest.raises(TokenExpiredError):
+        provider.get_quotes(["AAA"], "NSE")

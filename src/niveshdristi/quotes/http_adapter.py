@@ -69,6 +69,15 @@ def _https(url: str) -> str:
 
 
 def validate_profile(p: Any) -> dict:
+    try:
+        return _validate_profile(p)
+    except ConfigurationError:
+        raise
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
+        raise ConfigurationError("invalid profile field types") from None
+
+
+def _validate_profile(p: Any) -> dict:
     _keys(
         p,
         {
@@ -162,6 +171,8 @@ def validate_profile(p: Any) -> dict:
         raise ConfigurationError(
             "use documented freshness wording without Live until adapter review"
         )
+    if not isinstance(p.get("calendar", []), list):
+        raise ConfigurationError("calendar must be a list of dated sessions")
     for session in p.get("calendar", []):
         _keys(session, {"exchange", "opens_at", "closes_at"})
         if session["exchange"] not in ("NSE", "BSE"):
@@ -289,7 +300,10 @@ class HttpQuoteProvider:
             path = Path(os.environ["NDR_QUOTES_TOKEN_FILE"])
             if path.resolve().is_relative_to(Path(__file__).resolve().parents[3]):
                 raise ConfigurationError("token file must be outside the repository")
-            value = path.read_text(encoding="utf-8").strip()
+            try:
+                value = path.read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeError):
+                raise AuthError("cannot read the external token file") from None
         if not value or "\n" in value or "\r" in value:
             raise AuthError("quote credential is missing or invalid")
         return value

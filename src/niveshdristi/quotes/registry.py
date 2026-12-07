@@ -24,6 +24,12 @@ class QuoteProviderRegistry:
             )
 
             path = profile_path()
+            import os
+
+            if os.environ.get('NDR_QUOTES_PROFILE') and not path.is_file():
+                from niveshdristi.quotes.http_adapter import ConfigurationError
+
+                raise ConfigurationError('configured quote profile file is missing')
             if path.exists():
                 self._provider = HttpQuoteProvider(load_profile(path))
         return self._provider
