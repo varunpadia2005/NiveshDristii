@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## MARKETDATA-1X (2026-12-07)
+
+- Config-driven HTTP quotes with strict HTTPS host checks, fake transport
+  tests, redacted auth errors, rate limits and explicit field mappings.
+- Local NSE/BSE instrument CSV import with provenance, ISIN merging and
+  BSE-only search; web configuration state and Next 16 lint repair.
+- Added repository working rules; preserved historical docs with
+  supersession notes. Live calls, full gate and Playwright NOT RUN.
+
 ## [MARKETDATA-1S — synthetic quote foundation] 2026-12-07
 
 - Added provider-neutral quote models, validation, fake provider, typed

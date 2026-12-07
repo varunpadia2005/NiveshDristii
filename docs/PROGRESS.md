@@ -1,3 +1,20 @@
+# MARKETDATA-1X — offline profile adapter and instrument import (2026-12-07)
+
+Supersedes MARKETDATA-1S's pending adapter note: a config-driven HTTP
+adapter now reads documented fields from an external JSON profile.
+No vendor profile, key or live response has been verified. Added file
+instrument import, BSE-only search proof, provider-not-configured UI and
+root AGENTS.md. No ESLint config exists; Next 16 removed next lint, so
+web lint now uses tsc --noEmit without dependencies or lockfile changes.
+TypeScript and lint passed. Build failed in Turbopack CSS child-process
+connection; full gate, socket/asyncio tests and Playwright NOT RUN here.
+BSE history remains unavailable without a verified provider-symbol mapping.
+
+Historical CI NOT RUN / unfilled-pin / first-push notes below describe
+their original execution dates. They are superseded by Phase 11-A12 S5,
+Phase 11-A13 S5 and later recorded green CI runs (including 44870432495).
+Current workflow pins are listed in docs/CI.md; CI was not queried live.
+
 # MARKETDATA-1S — quote foundation (2026-12-07)
 
 Added provider-neutral quote models, validation, synthetic provider,

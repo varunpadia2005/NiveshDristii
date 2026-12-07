@@ -1,5 +1,10 @@
 # Definition-of-done status (NEW, P10-S7)
 
+Historical baseline below. Its item 7 and pre-first-push/pin statements
+are superseded by the P11-A12/P14 updates in this document and
+docs/PROGRESS.md (recorded green CI runs). They are not current blockers.
+MARKETDATA-1X live verification remains NOT RUN in the sandbox.
+
 Against docs/CHANGES.md section 12 ("Definition of done (v1, India)"):
 
 | # | Item | Status | Proof / blocker |
