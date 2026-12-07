@@ -81,6 +81,18 @@ per-model signals and blended convictions.
 
 ## Status
 
+### Real-time quotes (in progress)
+
+The quote UI and API currently use a deterministic synthetic provider.
+The real broker/vendor adapter is pending and will be added only after
+checking that provider's official authentication, coverage, freshness,
+and rate-limit documentation. Credentials are read from
+`NDR_QUOTES_API_KEY` / `NDR_QUOTES_ACCESS_TOKEN`, or a path in
+`NDR_QUOTES_TOKEN_FILE` pointing to a local token file outside the repo;
+values are never displayed or logged. A quote is never labelled “Live”
+unless the configured provider's documentation explicitly supports
+real-time freshness. Quote data is separate from fund data.
+
 Phase 10 (hardening). CI: GitHub Actions (see docs/CI.md; fill the three
 action SHAs before the first push). Known blocked items: official 2026 NSE
 holiday list, verified fee/tax rates, TRI benchmark, constituents,

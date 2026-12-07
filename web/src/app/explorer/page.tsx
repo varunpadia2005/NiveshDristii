@@ -12,6 +12,7 @@ import {
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import PriceChart from "@/components/PriceChart";
+import QuoteHeader from "@/components/QuoteHeader";
 
 const PERIODS = ["1M", "3M", "6M", "1Y", "5Y", "max"];
 
@@ -20,7 +21,8 @@ function ExplorerInner() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<NameHit[] | null>(null);
   const [selected, setSelected] = useState<{ ticker: string;
-                                             name: string } | null>(null);
+                                             name: string;
+                                             exchange: string } | null>(null);
   const [period, setPeriod] = useState("1Y");
   const [result, setResult] = useState<ExploreResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -89,7 +91,8 @@ function ExplorerInner() {
             {hits.map((h) => (
               <button key={h.ticker}
                 onClick={() => { setSelected({ ticker: h.ticker,
-                                                 name: h.name });
+                                                 name: h.name,
+                                                 exchange: h.exchange });
                                  setQuery(""); setHits(null);
                                  setResult(null); setError(null); }}
                 className="flex items-center justify-between gap-2 w-full px-2 py-1 text-sm hover:opacity-70">
@@ -114,6 +117,10 @@ function ExplorerInner() {
       )}
 
       {/* selected company */}
+      {selected && (
+        <QuoteHeader name={selected.name} symbol={selected.ticker}
+          exchange={selected.exchange} />
+      )}
       {selected && (
         <div className="nd-card p-4 mb-4">
           <div className="flex items-center justify-between flex-wrap gap-2">

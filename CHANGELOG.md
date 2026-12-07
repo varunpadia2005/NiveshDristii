@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [MARKETDATA-1S — synthetic quote foundation] 2026-12-07
+
+- Added provider-neutral quote models, validation, fake provider, typed
+  errors, credential redaction, a short cache and injectable rate limiter.
+- Added CLI quote get/status, direct GET route logic, and quote headers
+  on Explorer and Stock detail. The real provider adapter is pending.
+- Synthetic quotes are explicitly labelled; this feature is not fund
+  data or investment advice.
+
 All notable changes to the rebuild branch `rebuild/v2`. Format loosely
 follows Keep a Changelog; dates are the commit dates from git log.
 

@@ -91,6 +91,22 @@ export interface DeepDive {
   gate_log?: Array<Record<string, unknown>>;
 }
 
+export interface QuoteData {
+  symbol: string; exchange: string; last: number; change: number;
+  change_pct: number; open: number | null; high: number | null;
+  low: number | null; prev_close: number | null; volume: number | null;
+  exchange_timestamp: string | null; fetched_at: string;
+  source: string; freshness_label: string;
+}
+export interface QuoteResponse {
+  quotes: QuoteData[]; exchange: string; market_open: boolean;
+}
+export function getQuotes(symbols: string[], exchange: string):
+    Promise<QuoteResponse> {
+  const query = new URLSearchParams({ symbols: symbols.join(","), exchange });
+  return getJson(`quotes?${query.toString()}`);
+}
+
 export interface NameHit { ticker: string; name: string;
                            exchange: string; source: string }
 export function searchNames(q: string, limit = 20):

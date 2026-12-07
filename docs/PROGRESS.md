@@ -1,3 +1,11 @@
+# MARKETDATA-1S — quote foundation (2026-12-07)
+
+Added provider-neutral quote models, validation, synthetic provider,
+cache, server-side rate limiter and redaction, plus CLI, GET route logic
+and Explorer/Stock detail quote headers. The real provider adapter is
+pending official documentation. Full gate and live-provider checks are
+left to the owner because this sandbox blocks network and loopback.
+
 # EXPLORER-1 — Market Explorer (2026-11-28)
 
 src/niveshdristi/explore/service.py: fetch_history(symbol, period)

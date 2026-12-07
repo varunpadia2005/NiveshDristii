@@ -214,6 +214,59 @@ def _require_prices(series: Any, ticker: str, as_of_d: date) -> Any:
     return series.adjusted
 
 
+# ============================================================
+# Display-only quote commands (provider-neutral; synthetic by default)
+# ============================================================
+
+quotes_app = typer.Typer(help="Display-only broker/vendor quote commands")
+app.add_typer(quotes_app, name="quotes")
+
+
+@quotes_app.command("get")
+def quotes_get(
+    ctx: typer.Context,
+    symbols: list[str] = typer.Argument(..., help="One or more ticker symbols"),
+    exchange: str = typer.Option("NSE", "--exchange", "-e", help="NSE or BSE"),
+) -> None:
+    """Show provider quotes; without a registered adapter, use labelled fake data."""
+    from niveshdristi.quotes import (
+        FakeQuoteProvider,
+        QuoteError,
+        QuoteService,
+        provider_registry,
+    )
+
+    provider = provider_registry.get_real() or FakeQuoteProvider()
+    try:
+        quotes = QuoteService(provider).get_quotes(symbols, exchange)
+    except QuoteError as exc:
+        _output(exc.to_payload(), ctx.obj["json_output"])
+        raise typer.Exit(code=exc.status_code) from None
+    _output({
+        "provider": provider.name,
+        "real_provider_configured": provider_registry.configured,
+        "quote_notice": "BROKER/VENDOR QUOTE, NOT FUND DATA, NOT INVESTMENT ADVICE",
+        "quotes": [quote.to_dict() for quote in quotes],
+    }, ctx.obj["json_output"])
+
+
+@quotes_app.command("status")
+def quotes_status(ctx: typer.Context) -> None:
+    """Show provider and credential presence; never print credential values."""
+    from niveshdristi.quotes import credential_status, provider_registry
+
+    payload = {
+        "provider": provider_registry.name,
+        "real_provider_configured": provider_registry.configured,
+        "configuration_note": (
+            "real provider configured" if provider_registry.configured
+            else "no real provider configured; quotes get uses synthetic fake data"
+        ),
+        **credential_status(),
+    }
+    _output(payload, ctx.obj["json_output"])
+
+
 names_app = typer.Typer(help="Listed-company names (NSE/BSE) — the "
                              "only commands that contact the exchanges, "
                              "and only when you run refresh")

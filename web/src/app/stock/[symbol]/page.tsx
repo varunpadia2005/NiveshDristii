@@ -19,6 +19,7 @@ const PriceChart = dynamic(() => import("@/components/PriceChart"),
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
+import QuoteHeader from "@/components/QuoteHeader";
 
 
 function displayName(symbol: string, realName?: string | null) {
@@ -34,6 +35,7 @@ export default function StockPage() {
   const [dd, setDd] = useState<DeepDive | null>(null);
   const [ov, setOv] = useState<FundOverview | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [quoteExchange, setQuoteExchange] = useState("NSE");
   useEffect(() => {
     if (!fund || !symbol) return;
     getDeepDive(fund, symbol).then(setDd).catch(
@@ -67,6 +69,16 @@ export default function StockPage() {
       <p className="text-xs mb-2" style={{ color: "var(--text-muted)" }}>
         ticker: {symbol}
       </p>
+      <label className="text-xs">Quote exchange{" "}
+        <select aria-label="Quote exchange" id="quote-exchange"
+          value={quoteExchange} onChange={(e) => setQuoteExchange(e.target.value)}
+          className="rounded px-2 py-1 ml-1"
+          style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}>
+          <option value="NSE">NSE</option><option value="BSE">BSE</option>
+        </select>
+      </label>
+      <QuoteHeader name={displayName(symbol, dd?.resolved_name)}
+        symbol={symbol} exchange={quoteExchange} />
       {/^SYN\d+$/.test(symbol) && (
         <span className="nd-badge-caution">synthetic demo data</span>
       )}

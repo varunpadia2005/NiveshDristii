@@ -69,7 +69,7 @@ def resolve_fund(base: str | Path, fund: str | None) -> Path:
 _KNOWN_ENDPOINTS = frozenset({
     "funds", "overview", "nav", "watchlist", "signals", "market",
     "holdings", "orders", "paper", "deepdive", "backtest", "settings",
-    "names", "names-status", "explore", "explore-limits",
+    "names", "names-status", "explore", "explore-limits", "quotes",
 })
 
 
@@ -80,7 +80,8 @@ def rate_limit_state_pub() -> dict:
 
 
 def call_service(name: str, base: str, fund: str | None,
-                 symbol: str | None, query: str = "") -> dict:
+                 symbol: str | None, query: str = "",
+                 client_id: str = "server") -> dict:
     """Dispatch to the read-only services view-models. Import inside so
     the module import stays cheap and testable. Unknown endpoints
     (favicon.ico etc.) 404 here BEFORE fund validation, so non-API
@@ -109,6 +110,17 @@ def call_service(name: str, base: str, fund: str | None,
         return {**result, "limits": rate_limit_state_pub()}
     if name == "explore-limits":
         return rate_limit_state_pub()
+    if name == "quotes":
+        from niveshdristi.quotes.errors import QuoteError
+        from niveshdristi.webapi.quotes import get_quotes
+
+        try:
+            return get_quotes(query, client_id=client_id)
+        except QuoteError as exc:
+            payload = exc.to_payload()
+            raise ApiError(
+                exc.status_code, str(payload["error"]), str(payload["hint"]),
+            ) from None
     if name == "names":
         from niveshdristi.names.resolve import search as names_search
 
@@ -217,7 +229,8 @@ class Handler(BaseHTTPRequestHandler):
         name = parsed.path.removeprefix("/api/").strip("/") or "funds"
         try:
             payload = call_service(name, self.fund_base, fund, symbol,
-                                   query=self.path)
+                                   query=self.path,
+                                   client_id=self.client_address[0])
             body = json.dumps(payload, default=str).encode("utf-8")
             self._respond(200, body, origin)
         except ApiError as exc:
