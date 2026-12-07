@@ -72,7 +72,7 @@ function ExplorerInner() {
     <Shell>
       <h1 className="text-xl font-semibold mb-1">Market Explorer</h1>
       <p className="text-xs mb-3" style={{ color: "var(--text-muted)" }}>
-        search any NSE-listed stock by name, load real daily candles
+        search imported NSE and BSE company names; load supported daily candles
         (third-party, unverified — not fund data)
       </p>
 

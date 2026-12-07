@@ -20,6 +20,7 @@ import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
 import QuoteHeader from "@/components/QuoteHeader";
+import ExplorerHistory from "@/components/ExplorerHistory";
 
 
 function displayName(symbol: string, realName?: string | null) {
@@ -79,6 +80,8 @@ export default function StockPage() {
       </label>
       <QuoteHeader name={displayName(symbol, dd?.resolved_name)}
         symbol={symbol} exchange={quoteExchange} />
+      {ov && !ov.positions.some((p) => p.instrument.symbol === symbol) &&
+        <ExplorerHistory symbol={symbol} exchange={quoteExchange} />}
       {/^SYN\d+$/.test(symbol) && (
         <span className="nd-badge-caution">synthetic demo data</span>
       )}

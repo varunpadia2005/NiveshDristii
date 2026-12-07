@@ -33,8 +33,9 @@ export default function QuoteHeader({ name, symbol, exchange }:
       }
     } catch (e: unknown) {
       const err = e instanceof ApiError ? e : new ApiError(0, String(e), "");
-      setError({ message: err.error, hint: err.hint });
-      if (err.status === 429 && document.visibilityState === "visible") {
+      setError({ message: err.status === 503 ? "Provider not configured" : err.error,
+        hint: err.status === 503 ? "run nd quotes profile example" : err.hint });
+      if (err.status === 429 && quoteRef.current && document.visibilityState === "visible") {
         failures.current += 1;
         const wait = Math.min(60_000, 5000 * 2 ** Math.min(failures.current, 4));
         setRetryAt(Date.now() + wait);
