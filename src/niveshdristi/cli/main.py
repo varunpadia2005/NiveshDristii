@@ -295,6 +295,24 @@ names_app = typer.Typer(help="Listed-company names (NSE/BSE) — the "
 data_app.add_typer(names_app, name="names")
 
 
+@names_app.command("import")
+def names_import(ctx: typer.Context,
+                 from_file: Path = typer.Option(..., "--from-file"),
+                 exchange: str = typer.Option("auto", "--exchange"),
+                 dry_run: bool = typer.Option(False, "--dry-run")) -> None:
+    from niveshdristi.names.import_file import NamesImportError, import_names, preview
+    from niveshdristi.names.refresh import names_dir
+
+    try:
+        _output(preview(from_file), ctx.obj["json_output"])
+        report = import_names(from_file, names_dir(), exchange, dry_run)
+    except NamesImportError as exc:
+        _output({"error": str(exc), "hint": "review CSV columns and equity classification"},
+                ctx.obj["json_output"])
+        raise typer.Exit(1) from None
+    _output(report, ctx.obj["json_output"])
+
+
 @names_app.command("refresh")
 def names_refresh(
     ctx: typer.Context,

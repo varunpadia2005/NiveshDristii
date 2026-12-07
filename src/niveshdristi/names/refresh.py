@@ -99,9 +99,9 @@ def _read_csv(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _sanity(report: dict, previous_count: int | None) -> None:
+def _sanity(report: dict, previous_count: int | None, *, minimum_nse: int = 1000) -> None:
     nse_count = report["sources"].get("NSE", {}).get("rows", 0)
-    if nse_count < 1000:
+    if nse_count < minimum_nse:
         raise NamesRefreshError(
             f"sanity check failed: only {nse_count} NSE rows (< 1000) "
             "— the download is probably truncated or bot-blocked",
