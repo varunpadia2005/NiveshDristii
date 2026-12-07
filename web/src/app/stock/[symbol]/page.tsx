@@ -7,7 +7,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { getDeepDive, getOverview, DeepDive, FundOverview } from "@/lib/api";
+import { getDeepDive, getOverview, searchNames, DeepDive, FundOverview } from "@/lib/api";
 import type { ChartBar } from "@/components/PriceChart";
 
 const PriceChart = dynamic(() => import("@/components/PriceChart"),
@@ -37,6 +37,16 @@ export default function StockPage() {
   const [ov, setOv] = useState<FundOverview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [quoteExchange, setQuoteExchange] = useState("NSE");
+  const [quoteName, setQuoteName] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setQuoteName(null);
+    searchNames(symbol).then(({ results }) => {
+      const exact = results.find((r) => r.ticker === symbol);
+      if (active && exact) { setQuoteName(exact.name); setQuoteExchange(exact.exchange); }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [symbol]);
   useEffect(() => {
     if (!fund || !symbol) return;
     getDeepDive(fund, symbol).then(setDd).catch(
@@ -78,9 +88,9 @@ export default function StockPage() {
           <option value="NSE">NSE</option><option value="BSE">BSE</option>
         </select>
       </label>
-      <QuoteHeader name={displayName(symbol, dd?.resolved_name)}
+      <QuoteHeader name={displayName(symbol, quoteName ?? dd?.resolved_name)}
         symbol={symbol} exchange={quoteExchange} />
-      {ov && !ov.positions.some((p) => p.instrument.symbol === symbol) &&
+      {(!fund || (ov && !ov.positions.some((p) => p.instrument.symbol === symbol))) &&
         <ExplorerHistory symbol={symbol} exchange={quoteExchange} />}
       {/^SYN\d+$/.test(symbol) && (
         <span className="nd-badge-caution">synthetic demo data</span>
@@ -89,7 +99,7 @@ export default function StockPage() {
       {!dd && !err ? (
         <div className="nd-card p-6 animate-pulse text-sm">Loading…</div>
       ) : (
-        dd && (
+        dd && ov?.positions.some((p) => p.instrument.symbol === symbol) && (
           <>
             <div className="nd-card p-4 mt-3">
               {bars.length > 0 ? (
