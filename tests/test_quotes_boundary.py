@@ -17,8 +17,8 @@ FORBIDDEN = (
 def find_quote_imports(paths: list[Path], repo: Path) -> list[str]:
     offenders: list[str] = []
     for root in paths:
-        paths = root.rglob("*.py") if root.is_dir() else (root,)
-        for path in paths:
+        files = root.rglob("*.py") if root.is_dir() else (root,)
+        for path in files:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
