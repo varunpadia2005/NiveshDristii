@@ -16,15 +16,26 @@ class QuoteProviderRegistry:
         self._provider = None
 
     def get_real(self) -> QuoteProvider | None:
+        if self._provider is None:
+            from niveshdristi.quotes.http_adapter import (
+                HttpQuoteProvider,
+                load_profile,
+                profile_path,
+            )
+
+            path = profile_path()
+            if path.exists():
+                self._provider = HttpQuoteProvider(load_profile(path))
         return self._provider
 
     @property
     def configured(self) -> bool:
-        return self._provider is not None
+        return self.get_real() is not None
 
     @property
     def name(self) -> str:
-        return self._provider.name if self._provider else "fake"
+        provider = self.get_real()
+        return provider.name if provider else "fake"
 
 
 provider_registry = QuoteProviderRegistry()

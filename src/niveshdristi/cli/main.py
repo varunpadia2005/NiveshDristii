@@ -220,6 +220,28 @@ def _require_prices(series: Any, ticker: str, as_of_d: date) -> Any:
 
 quotes_app = typer.Typer(help="Display-only broker/vendor quote commands")
 app.add_typer(quotes_app, name="quotes")
+quotes_profile_app = typer.Typer(help="Owner-documented HTTP quote profiles")
+quotes_app.add_typer(quotes_profile_app, name="profile")
+
+
+@quotes_profile_app.command("example")
+def quotes_profile_example(ctx: typer.Context) -> None:
+    from niveshdristi.quotes.http_adapter import example_profile
+
+    _output(example_profile(), True)
+
+
+@quotes_profile_app.command("validate")
+def quotes_profile_validate(ctx: typer.Context, path: Path | None = typer.Argument(None)) -> None:
+    from niveshdristi.quotes.http_adapter import ConfigurationError, load_profile, profile_path
+
+    try:
+        profile = load_profile(path or profile_path())
+    except ConfigurationError as exc:
+        _output(exc.to_payload(), ctx.obj["json_output"])
+        raise typer.Exit(1) from None
+    _output({"valid": True, "provider": profile["provider_name"],
+             "freshness_label": profile["freshness_label"]}, ctx.obj["json_output"])
 
 
 @quotes_app.command("get")

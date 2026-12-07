@@ -17,7 +17,7 @@ class QuoteError(Exception):
         self.message = message
         self.hint = hint or self.default_hint
 
-    def to_payload(self, redactor: Redactor | None = None) -> dict[str, str | int]:
+    def to_payload(self, redactor: Redactor | None = None) -> dict[str, str | int | float]:
         from niveshdristi.quotes.redaction import Redactor
 
         safe = redactor or Redactor.from_environment()

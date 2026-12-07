@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from niveshdristi.quotes.errors import SymbolValidationError
 from niveshdristi.quotes.redaction import Redactor
@@ -48,7 +48,7 @@ class Quote:
     def to_dict(self, redactor: Redactor | None = None) -> dict[str, Any]:
         result = asdict(self)
         safe = redactor or Redactor.from_environment()
-        return safe.redact_value(result)
+        return cast(dict[str, Any], safe.redact_value(result))
 
 
 def validate_symbols(symbols: list[str] | tuple[str, ...]) -> list[str]:
