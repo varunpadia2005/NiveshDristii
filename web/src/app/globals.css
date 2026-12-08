@@ -135,6 +135,9 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
 .nd-check { display: flex; align-items: center; gap: 8px; font-size: .8rem; }
 .nd-primary-button { min-height: 42px; border: 0; border-radius: var(--radius-control); padding: 9px 14px; background: var(--accent); color: var(--accent-contrast); font-weight: 700; cursor: pointer; }
 .nd-filter-chip { border: 1px solid var(--border-card); border-radius: 999px; padding: 4px 10px; background: var(--bg-primary); color: var(--text-secondary); font-size: .72rem; cursor: pointer; }
+.nd-filter-chip.is-active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg-card)); }
+.nd-text-input { min-height: 40px; border: 1px solid var(--border-card); border-radius: var(--radius-control); padding: 8px 11px; background: var(--bg-primary); color: var(--text-primary); }
+.nd-search-results button { border: 0; background: transparent; color: var(--text-primary); cursor: pointer; }
 @media (max-width: 900px) {
   :root { --space-page: 18px; }
   .nd-shell-grid { display: block; }
