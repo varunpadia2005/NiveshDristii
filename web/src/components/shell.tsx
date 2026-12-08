@@ -4,30 +4,40 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Activity, ArrowLeftRight, BarChart3, Globe2, LayoutDashboard,
-  ListChecks, Moon, Search, Settings, Sparkles, Sun, Wallet,
+  Activity, ArrowLeftRight, BarChart3, Bell, BriefcaseBusiness, ChartNoAxesCombined,
+  Flag, Globe2, LayoutDashboard, ListChecks, Moon, Newspaper, ReceiptText,
+  Scale, Search, Settings, Sparkles, Sun, Wallet, WalletCards,
 } from "lucide-react";
 import { ApiError, getHealth, getOverview, searchNames,
   type FundOverview, type HealthStatus, type NameHit } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Badge, ErrorState } from "@/components/ui";
+import { Drawer } from "@/components/portfolio";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/market", label: "Market", icon: Globe2 },
-  { href: "/screener", label: "Screener", icon: Search },
-  { href: "/explorer", label: "Explorer", icon: Activity },
-  { href: "/watchlist", label: "Watchlist", icon: ListChecks },
-  { href: "/holdings", label: "Holdings", icon: Wallet },
-  { href: "/orders", label: "Orders", icon: ArrowLeftRight },
-  { href: "/trades", label: "Trades", icon: ArrowLeftRight },
-  { href: "/pnl", label: "P&L", icon: Activity },
-  { href: "/paper", label: "Paper Fund", icon: ListChecks },
-  { href: "/signals", label: "Signals", icon: Sparkles },
-  { href: "/backtest", label: "Backtest", icon: BarChart3 },
+  { href: "/rebalance", label: "Smart Rebalance", icon: Scale },
+  { href: "/dividends", label: "Dividend & Yield", icon: WalletCards },
+  { href: "/goals", label: "Goals & Milestones", icon: Flag },
+  { href: "/stress", label: "Stress Simulator", icon: ChartNoAxesCombined },
+  { href: "/tax", label: "Tax Harvest (LTCG)", icon: ReceiptText },
+  { href: "/market", label: "Market Insights", icon: Globe2 },
+  { href: "/paper", label: "Paper · SIMULATED", icon: BriefcaseBusiness },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
-const MOBILE = ["/", "/market", "/screener", "/watchlist", "/paper"];
+const MARKET_PATHS = ["/market", "/screener", "/explorer", "/watchlist"];
+const MARKET_LINKS = [
+  ["/market", "Market"], ["/screener", "Screener"],
+  ["/explorer", "Explorer"], ["/watchlist", "Watchlist"],
+] as const;
+const PAPER_LINKS = [
+  ["/paper", "Paper Fund"], ["/holdings", "Holdings"], ["/orders", "Orders"],
+  ["/trades", "Trades"], ["/pnl", "P&L"], ["/signals", "Signals"],
+  ["/backtest", "Backtest"],
+] as const;
+const PAPER_PATHS = PAPER_LINKS.map(([path]) => path);
+const MOBILE = ["/", "/rebalance", "/dividends", "/market", "/paper"];
+const PORTFOLIO_PATHS = ["/", "/rebalance", "/dividends", "/goals", "/stress", "/tax"];
 
 function useOverview(fund: string | null) {
   const [overview, setOverview] = useState<FundOverview | null>(null);
@@ -67,10 +77,19 @@ function useThemeInit() {
 
 function FundSelector() {
   const { fund, setFund, funds } = useFundCtx();
-  return <select aria-label="Select fund" className="nd-button" value={fund ?? ""}
+  return <select aria-label="Select simulated fund" className="nd-button" value={fund ?? ""}
     onChange={(event) => setFund(event.target.value)}>
     {funds.map((item) => <option key={item} value={item}>{item}</option>)}
   </select>;
+}
+
+function BrandMark() {
+  return <svg className="nd-brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+    <rect x="1" y="1" width="38" height="38" rx="13" fill="var(--accent)" />
+    <path d="M8 21c3.5-6 8-9 12-9s8.5 3 12 9c-3.5 6-8 9-12 9s-8.5-3-12-9Z"
+      fill="none" stroke="var(--accent-contrast)" strokeWidth="2" />
+    <circle cx="20" cy="21" r="3.2" fill="var(--accent-contrast)" />
+  </svg>;
 }
 
 function DataStatus({ health }: { health: HealthStatus | null }) {
@@ -90,16 +109,26 @@ function DataStatus({ health }: { health: HealthStatus | null }) {
   </details>;
 }
 
+function activePrimary(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  if (href === "/market") return MARKET_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  if (href === "/paper") return PAPER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   useThemeInit();
   const pathname = usePathname();
   const { fund } = useFundCtx();
   const { error } = useOverview(fund);
-  const paperMode = ["/holdings", "/orders", "/trades", "/pnl", "/paper"]
-    .some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const paperMode = PAPER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const portfolioMode = PORTFOLIO_PATHS.includes(pathname);
+  const marketMode = MARKET_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<NameHit[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   useEffect(() => {
     let active = true;
     const load = () => getHealth().then((value) => { if (active) setHealth(value); })
@@ -116,10 +145,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .catch(() => { if (!controller.signal.aborted) setHits([]); }), 180);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
+  const notificationProblem = !health || health.feed.state !== "running recently" ||
+    Boolean(health.feed.last_error);
   return <div className="min-h-screen">
     <header className="nd-topbar">
-      <Link className="nd-brand" href="/">NiveshDristi</Link>
-      <span className="hidden sm:inline-flex"><Badge>RESEARCH</Badge></span>
+      <Link className="flex shrink-0 items-center gap-2 text-inherit no-underline" href="/">
+        <BrandMark /><span><strong className="block leading-tight">NiveshDristi</strong>
+          <span className="nd-brand-tagline">निवेश दृष्टि</span></span>
+      </Link>
       <div className="nd-search">
         <Search size={15} className="nd-search-icon" aria-hidden="true" />
         <input role="combobox" aria-label="Search symbols" aria-expanded={hits.length > 0}
@@ -132,44 +165,67 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>)}
         </div>}
       </div>
-      <div className="hidden md:block"><FundSelector /></div>
+      <button type="button" className="nd-import-status" onClick={() => setImportOpen(true)}>
+        <Badge tone="warning">LOCAL</Badge><span>Import status · details unavailable</span>
+      </button>
+      <button type="button" className="nd-button relative" aria-label="Notifications"
+        onClick={() => setNotificationsOpen(true)}>
+        <Bell size={17} aria-hidden="true" />{notificationProblem && <span className="nd-notification-dot absolute right-2 top-2" />}
+      </button>
+      <span className="hidden xl:inline text-sm">Investor</span>
+      <span className="grid size-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]" aria-label="Investor avatar">I</span>
       <DataStatus health={health} />
-      {health?.market_state && <span className="hidden xl:inline-flex">
+      {health?.market_state && <span className="hidden 2xl:inline-flex">
         <Badge tone={health.market_state === "Market closed" ? "neutral" : "positive"}>
           {health.market_state}
         </Badge>
       </span>}
       <ThemeToggle />
     </header>
-    <div className="nd-shell-grid">
-      <aside className="nd-sidebar" aria-label="Primary navigation">
-        <nav>{NAV.map((item) => {
-          const Icon = item.icon;
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          return <Link key={item.href} href={item.href} className="nd-nav-link"
-            aria-current={active ? "page" : undefined}>
-            <Icon size={17} aria-hidden="true" /><span>{item.label}</span>
-          </Link>;
-        })}</nav>
-        <p className="mt-6 px-3 text-xs text-[var(--text-muted)]">Educational research only · stored data</p>
-      </aside>
-      <main className="nd-main">
-        {paperMode && <div className="nd-paper-banner" role="status">
-          SIMULATED / PAPER · Ledger display only; not brokerage holdings or orders.
-        </div>}
-        {error && <ErrorState message={`${error.error}. ${error.hint}`} />}
-        {children}
-      </main>
-    </div>
+    <nav className="nd-primary-tabs" aria-label="Portfolio sections">
+      {NAV.map((item) => {
+        const Icon = item.icon;
+        const active = activePrimary(pathname, item.href);
+        return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
+          <Icon size={16} aria-hidden="true" /> {item.label}
+        </Link>;
+      })}
+    </nav>
+    {(marketMode || paperMode) && <nav className="nd-subtabs" aria-label={paperMode ? "Paper screens" : "Market insight screens"}>
+      {(paperMode ? PAPER_LINKS : MARKET_LINKS).map(([href, label]) => <Link key={href} href={href}
+        aria-current={pathname === href ? "page" : undefined}>{label}</Link>)}
+    </nav>}
+    <main className="nd-main">
+      {portfolioMode && <div className="nd-education-banner" role="note">
+        Educational analysis from transparent rules, not registered investment advice. Past data does not predict returns. Verify before acting.
+      </div>}
+      {paperMode && <div className="nd-paper-banner" role="status">
+        SIMULATED / PAPER · Ledger display only; not brokerage holdings or orders.
+      </div>}
+      {error && <ErrorState message={`${error.error}. ${error.hint}`} />}
+      {children}
+    </main>
     <nav className="nd-mobile-nav" aria-label="Quick navigation">
       {NAV.filter((item) => MOBILE.includes(item.href)).map((item) => {
         const Icon = item.icon;
-        return <Link key={item.href} href={item.href}
-          aria-current={pathname === item.href ? "page" : undefined}>
+        const active = activePrimary(pathname, item.href);
+        return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
           <Icon size={18} aria-hidden="true" /><span>{item.label}</span>
         </Link>;
       })}
     </nav>
+    <Drawer title="Import holdings" open={importOpen} onClose={() => setImportOpen(false)}>
+      <p>Preview the local file before importing. The web API does not upload or write personal holdings.</p>
+      <h3 className="font-semibold">Preview command</h3>
+      <pre className="nd-command">python -m niveshdristi portfolio import "&lt;path-to-your-holdings.csv&gt;" --preview</pre>
+      <h3 className="font-semibold">Open the local uploader</h3>
+      <a className="nd-primary-button inline-block no-underline" href="http://127.0.0.1:8501" target="_blank" rel="noreferrer">Open Streamlit importer</a>
+    </Drawer>
+    <Drawer title="Notifications" open={notificationsOpen} onClose={() => setNotificationsOpen(false)}>
+      {notificationProblem ? <ErrorState message={health?.feed.last_error ?? "Feed status unavailable or stale."} /> :
+        <p>No feed status issues reported. User-trigger notifications are unavailable until local portfolio data loads.</p>}
+      <p className="text-sm text-[var(--text-muted)]">No external service or language model is used for portfolio insights.</p>
+    </Drawer>
   </div>;
 }
 
