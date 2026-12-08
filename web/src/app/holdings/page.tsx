@@ -24,7 +24,10 @@ const COLUMNS: DataColumn<Holding>[] = [
   { key: "pnl", label: "Unrealised P&L", numeric: true, value: (row) => row.pnl_amount,
     render: (row) => <span><PriceChange value={row.pnl_pct}>{formatSignedPercent(row.pnl_pct)}</PriceChange><br />{formatMoney(row.pnl_amount)}</span> },
   { key: "weight", label: "Weight", numeric: true, value: (row) => row.weight_pct,
-    render: (row) => <span>{formatNumber(row.weight_pct)}%</span> },
+    render: (row) => <span className="nd-weight-cell">
+      <span className="nd-weight-track"><i style={{ width: `${Math.max(0, Math.min(100, row.weight_pct ?? 0))}%` }} /></span>
+      {formatNumber(row.weight_pct)}%
+    </span> },
   { key: "live", label: "Live mark (display only)", numeric: true,
     value: (row) => row.livePrice, render: (row) => row.livePrice == null
       ? <Badge tone="warning">n/a</Badge> : formatMoney(row.livePrice) },

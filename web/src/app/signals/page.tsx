@@ -1,55 +1,39 @@
 "use client";
 
-// P20-WEB S3f: Signals board (lean, conviction, data_status).
 import { useEffect, useState } from "react";
-import { getOverview } from "@/lib/api";
+import { getOverview, type FundOverview } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
-import { ApiErrorBanner } from "@/app/providers";
-
-function SignalsInner() {
-  const { fund } = useFundCtx();
-  const [ov, setOv] = useState<Awaited<ReturnType<typeof getOverview>> | null>(
-    null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!fund) return;
-    getOverview(fund).then(setOv).catch(
-      (e) => setErr(`${e.error} — ${e.hint}`));
-  }, [fund]);
-  return (
-    <Shell>
-      <ApiErrorBanner />
-      <h1 className="text-xl font-semibold mb-1">Signals</h1>
-      <p className="text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-        leans and uncalibrated convictions over stored instruments; stub
-        models are labelled stub
-      </p>
-      {err && <div className="nd-badge-neg">{err}</div>}
-      {!ov ? (
-        <div className="nd-card p-6 animate-pulse text-sm">Loading…</div>
-      ) : (
-        <div className="nd-card p-4 text-sm">
-          {Object.keys(ov.decisions).length === 0
-            && ov.positions_view.length === 0
-            ? "no signals recorded yet"
-            : ov.positions_view.map((p) => (
-              <div key={p.symbol} className="border-b py-2 last:border-0"
-                style={{ borderColor: "var(--border-card)" }}>
-                {p.symbol} — see Stock Detail for per-model leans and
-                evidence
-              </div>
-            ))}
-          <div className="text-xs mt-2" style={{ color: "var(--text-muted)" }}>
-            stub_models_used is part of the fund&apos;s limitation codes —
-            never presented as live output
-          </div>
-        </div>
-      )}
-    </Shell>
-  );
-}
+import { formatMoney, formatSignedPercent } from "@/lib/format";
+import { Badge, Card, EmptyState, ErrorState, PriceChange, Skeleton } from "@/components/ui";
 
 export default function SignalsPage() {
-  return <SignalsInner />;
+  const { fund } = useFundCtx();
+  const [overview, setOverview] = useState<FundOverview | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!fund) return;
+    let active = true;
+    getOverview(fund).then((value) => { if (active) { setOverview(value); setError(""); } })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [fund, retry]);
+  return <Shell>
+    <div className="nd-page-heading"><div><h1>Signals</h1>
+      <p>Stored model outputs and evidence labels; not live recommendations.</p></div>
+      <Badge tone="warning">UNCALIBRATED MODELS</Badge></div>
+    {error && <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} />}
+    {!overview && !error && <Card><Skeleton rows={5} /></Card>}
+    {overview && <Card title="Instruments with recorded context">
+      {overview.positions_view.length ? overview.positions_view.map((position) =>
+        <div key={position.symbol} className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-card)] py-3 last:border-0">
+          <div><strong>{position.symbol}</strong>
+            <p className="m-0 text-xs text-[var(--text-muted)]">Per-model evidence is on the stock page.</p></div>
+          <div className="text-right"><span>{formatMoney(position.last_close)}</span>
+            <br /><PriceChange value={position.unrealised_pct}>{formatSignedPercent(position.unrealised_pct)}</PriceChange></div>
+        </div>) : <EmptyState title="No recorded signals" detail="The latest fund snapshot has no positions or model outputs." />}
+      <p className="mb-0 mt-4 text-xs text-[var(--text-muted)]">Stub model outputs remain labelled as such in the fund limitation codes. Stored values only.</p>
+    </Card>}
+  </Shell>;
 }

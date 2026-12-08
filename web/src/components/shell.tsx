@@ -17,7 +17,6 @@ const NAV = [
   { href: "/market", label: "Market", icon: Globe2 },
   { href: "/screener", label: "Screener", icon: Search },
   { href: "/explorer", label: "Explorer", icon: Activity },
-  { href: "/stock", label: "Stocks", icon: BarChart3 },
   { href: "/watchlist", label: "Watchlist", icon: ListChecks },
   { href: "/holdings", label: "Holdings", icon: Wallet },
   { href: "/orders", label: "Orders", icon: ArrowLeftRight },

@@ -136,6 +136,10 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
 .nd-primary-button { min-height: 42px; border: 0; border-radius: var(--radius-control); padding: 9px 14px; background: var(--accent); color: var(--accent-contrast); font-weight: 700; cursor: pointer; }
 .nd-filter-chip { border: 1px solid var(--border-card); border-radius: 999px; padding: 4px 10px; background: var(--bg-primary); color: var(--text-secondary); font-size: .72rem; cursor: pointer; }
 .nd-filter-chip.is-active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg-card)); }
+.nd-weight-cell { display: inline-flex; align-items: center; gap: 8px; }
+.nd-weight-track { display: inline-block; width: 70px; height: 6px; overflow: hidden; border-radius: 999px; background: var(--border-card); }
+.nd-weight-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.nd-command { overflow-x: auto; border: 1px solid var(--border-card); border-radius: var(--radius-control); padding: 12px; background: var(--bg-primary); color: var(--text-primary); font-size: .82rem; }
 .nd-text-input { min-height: 40px; border: 1px solid var(--border-card); border-radius: var(--radius-control); padding: 8px 11px; background: var(--bg-primary); color: var(--text-primary); }
 .nd-search-results button { border: 0; background: transparent; color: var(--text-primary); cursor: pointer; }
 @media (max-width: 900px) {
@@ -155,6 +159,7 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
   .nd-search input { padding-block: 8px; }
   .nd-status-details { margin-left: auto; }
   .nd-main { padding: 20px 12px 100px; }
+  .nd-tabs { top: 102px; }
   .nd-card { padding: 16px; }
   .nd-page-heading { align-items: flex-start; flex-direction: column; }
 }

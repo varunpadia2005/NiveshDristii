@@ -65,10 +65,13 @@ export default function ExplorerHistory({ symbol, exchange }:
     </div>
     <Tabs label="Stock sections" items={SECTIONS.map((value) => ({ value, label: value }))}
       value={active} onChange={setActive} />
+    <div id="stock-sections-panel" role="tabpanel" tabIndex={0}
+      aria-labelledby={`stock-sections-panel-${active.toLowerCase()}`}>
     {!result && !error && <Card className="mt-4"><Skeleton rows={5} /></Card>}
     {error && <ErrorState message={`Stored company data unavailable: ${error}`}
       onRetry={() => setRetry((value) => value + 1)} />}
-    {result && active === "Overview" && <div className="nd-page-grid mt-4">
+    {result && <>
+    {active === "Overview" && <div className="nd-page-grid mt-4">
       <Card title="Price history" className="nd-span-8">
         {bars.length ? <PriceChart bars={bars} currencyCode={marketProfile?.currency_code ?? ""}
           marketProfile={marketProfile}
@@ -95,7 +98,7 @@ export default function ExplorerHistory({ symbol, exchange }:
             <span style={{ left: `${rangePct}%` }} /></div>}
       </Card>
     </div>}
-    {result && active === "Financials" && <div className="mt-3">
+    {active === "Financials" && <div className="mt-3">
       <Frame title="Yearly income" frame={financials?.income_yearly} />
       <Frame title="Quarterly income" frame={financials?.income_quarterly} />
       <Frame title="Yearly balance sheet" frame={financials?.balance_yearly} />
@@ -103,7 +106,7 @@ export default function ExplorerHistory({ symbol, exchange }:
       <Frame title="Yearly cash flow" frame={financials?.cashflow_yearly} />
       <Frame title="Quarterly cash flow" frame={financials?.cashflow_quarterly} />
     </div>}
-    {result && active === "Ownership" && <div className="nd-page-grid mt-4">
+    {active === "Ownership" && <div className="nd-page-grid mt-4">
       <Card title="Ownership summary" className="nd-span-12">
         <div className="grid gap-4 sm:grid-cols-2">
           <Stat label="Insider ownership" value={formatNumber(details?.ownership?.heldPercentInsiders, marketProfile)} />
@@ -113,15 +116,17 @@ export default function ExplorerHistory({ symbol, exchange }:
       <div className="nd-span-6"><Frame title="Institutional holders" frame={details?.ownership?.institutional_holders as ExternalFrame | null} /></div>
       <div className="nd-span-6"><Frame title="Insider transactions" frame={details?.ownership?.insider_transactions as ExternalFrame | null} /></div>
     </div>}
-    {result && active === "Peers" && <Card className="mt-4">
+    {active === "Peers" && <Card className="mt-4">
       <EmptyState title="Peer comparison unavailable" detail="A verified peer universe is not available in the stored data." />
     </Card>}
-    {result && active === "News" && <Card title="News" className="mt-4">
+    {active === "News" && <Card title="News" className="mt-4">
       {!details?.news?.length ? <EmptyState title="No stored news" detail="News is not available from this source." /> :
         details.news.map((item, index) => <p key={index} className="border-b border-[var(--border-card)] py-2 last:border-0">
           {typeof item.title === "string" ? item.title : "not available"}</p>)}
     </Card>}
-    {result && active === "Events" && <Frame title="Dividends and corporate actions" frame={details?.events} />}
+    {active === "Events" && <Frame title="Dividends and corporate actions" frame={details?.events} />}
+    </>}
+    </div>
     {result && <p className="mt-3 text-[10px] text-[var(--text-muted)]">{SOURCE} · fetched {fetchedAt ?? "not available"}. Missing fields remain not available.</p>}
   </section>;
 }

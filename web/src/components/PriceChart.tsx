@@ -25,7 +25,8 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { getIntraday } from "@/lib/api";
-import { formatMarketDate, formatMoney, formatNumber, type MarketFormatProfile } from "@/lib/format";
+import { formatMarketDate, formatMoney, formatNumber, formatSignedPercent,
+  type MarketFormatProfile } from "@/lib/format";
 
 export interface ChartBar {
   date: string; // YYYY-MM-DD for daily, ISO timestamp for intraday
@@ -35,7 +36,6 @@ export interface ChartBar {
   close: number;
   volume?: number | null;
 }
-
 export type ChartMode = "line" | "area" | "candle";
 
 const RANGES: Array<[string, number | null]> = [
@@ -410,7 +410,7 @@ export default function PriceChart(
             <div>
               {hover.change >= 0 ? "▲" : "▼"}{" "}
               {hover.change >= 0 ? "up" : "down"}{" "}
-              {fmtChange(hover.change)} ({fmtPct(hover.pct)}) vs previous
+              {fmtChange(hover.change)} ({formatSignedPercent(hover.pct)}) vs previous
               close
             </div>
           )}
@@ -425,7 +425,3 @@ export default function PriceChart(
   );
 }
 
-function fmtPct(v: number | null | undefined) {
-  return v === null || v === undefined
-    ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
-}

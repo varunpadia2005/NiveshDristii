@@ -138,9 +138,12 @@ export function Tabs({ items, value, onChange, label = "Sections" }: {
   items: Array<{ value: string; label: string }>;
   value: string; onChange: (value: string) => void; label?: string;
 }) {
+  const panelId = `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-panel`;
   return <div className="nd-tabs" role="tablist" aria-label={label}>
     {items.map((item) => <button type="button" role="tab"
       aria-selected={value === item.value} key={item.value}
+      id={`${panelId}-${item.value.toLowerCase()}`}
+      aria-controls={panelId}
       onClick={() => onChange(item.value)}>{item.label}</button>)}
   </div>;
 }

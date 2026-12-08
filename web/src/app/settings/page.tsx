@@ -1,96 +1,75 @@
 "use client";
 
-// P20-WEB S3g: Settings / About — provenance and page guide.
 import { useEffect, useState } from "react";
-import { getNamesStatus, getOverview } from "@/lib/api";
+import { getNamesStatus, getOverview, type FundOverview } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
-import { ApiErrorBanner } from "@/app/providers";
+import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 
 const GUIDE = [
-  ["Overview", "fund value, P&L, NAV line, kill-switch state, banners"],
-  ["Explore",
-   "every symbol the fund tracks; last close/change where data exists"],
-  ["Stock Detail",
-   "price chart, per-model signals with data_status, position"],
-  ["Holdings", "quantities, avg cost, value, unrealised P&L, weights"],
-  ["Orders",
-   "fills with costs and pending gated orders; US shows COSTS NOT MODELED"],
-  ["Backtest", "recorded engine runs; pipeline demonstration only"],
+  ["Dashboard", "Recorded fund value, positions, status and activity"],
+  ["Market", "Stored market movers, index quotes and sector returns"],
+  ["Screener", "Filter the stored universe; missing fields remain n/a"],
+  ["Explorer", "Company search, third-party daily history and fundamentals"],
+  ["Stock", "Quote, company tabs and any separate fund context"],
+  ["Watchlist", "Fund symbols and the local external watchlist"],
+  ["Paper views", "Simulated ledger, fills, holdings and P&L"],
 ];
-
-interface NamesProv {
-  stored: boolean;
-  meta?: { merged_total?: number; retrieved_at?: string;
-           sources?: Record<string, { rows?: number; url?: string }> };
-  path?: string; hint?: string;
-}
-
-function SettingsInner() {
-  const { fund } = useFundCtx();
-  const [ov, setOv] = useState<Awaited<ReturnType<typeof getOverview>> | null>(
-    null);
-  const [prov, setProv] = useState<NamesProv | null>(null);
-  useEffect(() => {
-    if (!fund) return;
-    getOverview(fund).then(setOv).catch(() => setOv(null));
-    getNamesStatus().then(setProv).catch(() => setProv(null));
-  }, [fund]);
-  return (
-    <Shell>
-      <ApiErrorBanner />
-      <h1 className="text-xl font-semibold mb-1">Settings / About</h1>
-      {ov?.banner && (
-        <div className="nd-badge-caution !block rounded-xl p-3 mb-3 text-sm">
-          {ov.banner}
-        </div>
-      )}
-      {ov?.rates_banner && (
-        <div className="nd-badge-neg !block rounded-xl p-3 mb-3 text-sm">
-          {ov.rates_banner}
-        </div>
-      )}
-      <div className="nd-card p-4 text-sm mt-3">
-        <h2 className="font-semibold mb-2">About this data</h2>
-        Every number comes from the fund&apos;s own ledger, decision
-        sidecars and stored snapshot frames. Nothing is fetched live;
-        nothing is estimated. The API is GET-only and loopback-only.
-      </div>
-      <div className="nd-card p-4 text-sm mt-3">
-        <h2 className="font-semibold mb-2">Company names — provenance</h2>
-        {prov?.stored ? (
-          <>
-            <div>Sources: {Object.entries(prov.meta?.sources ?? {})
-              .map(([k, v]) => `${k} (${v.rows ?? 0} rows, ${v.url ?? ""})`)
-              .join("; ")}</div>
-            <div>Retrieved: {prov.meta?.retrieved_at} · merged total:{" "}
-              {prov.meta?.merged_total}</div>
-            <div className="mt-1">names only; no prices, no quotes — the
-              exchanges are contacted only by the explicit
-              <code> nd data names refresh</code> command</div>
-          </>
-        ) : (
-          <div>{prov?.hint ?? "no stored names file — run nd data names refresh"}</div>
-        )}
-      </div>
-      <div className="nd-card p-4 text-sm mt-3">
-        <h2 className="font-semibold mb-2">Synthetic demo funds</h2>
-        Synthetic tickers display as &quot;Synthetic Co NNN (demo)&quot;
-        with a visible synthetic tag — they are not real companies. Real
-        company names require a verified ticker-to-name source file.
-      </div>
-      <div className="nd-card p-4 text-sm mt-3">
-        <h2 className="font-semibold mb-2">How to read each page</h2>
-        {GUIDE.map(([page, what]) => (
-          <div key={page} className="py-1">
-            <b>{page}</b> — {what}
-          </div>
-        ))}
-      </div>
-    </Shell>
-  );
-}
+type NamesStatus = Awaited<ReturnType<typeof getNamesStatus>>;
 
 export default function SettingsPage() {
-  return <SettingsInner />;
+  const { fund } = useFundCtx();
+  const [overview, setOverview] = useState<FundOverview | null>(null);
+  const [overviewError, setOverviewError] = useState("");
+  const [names, setNames] = useState<NamesStatus | null>(null);
+  const [namesError, setNamesError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    if (fund) getOverview(fund).then((value) => {
+      if (active) { setOverview(value); setOverviewError(""); }
+    }).catch((cause: unknown) => {
+      if (active) setOverviewError(cause instanceof Error ? cause.message : String(cause));
+    });
+    getNamesStatus().then((value) => {
+      if (active) { setNames(value); setNamesError(""); }
+    }).catch((cause: unknown) => {
+      if (active) setNamesError(cause instanceof Error ? cause.message : String(cause));
+    });
+    return () => { active = false; };
+  }, [fund, retry]);
+  return <Shell>
+    <div className="nd-page-heading"><div><h1>Settings &amp; about</h1>
+      <p>Data provenance, limitations and local workflow.</p></div>
+      <Badge>READ ONLY</Badge></div>
+    {overviewError && <ErrorState message={`Fund overview unavailable: ${overviewError}`}
+      onRetry={() => setRetry((value) => value + 1)} />}
+    {overview?.banner && <div className="nd-state mb-3">{overview.banner}</div>}
+    {overview?.rates_banner && <div className="nd-state nd-state-error mb-3">{overview.rates_banner}</div>}
+    <div className="nd-page-grid">
+      <Card title="Data rules" className="nd-span-6">
+        <p>Fund numbers come from the selected ledger and stored snapshot frames. External Explorer data is separate and never changes fund calculations.</p>
+        <p className="mb-0">The HTTP API is read-only. Personal holdings stay in the local Streamlit app and are not exposed through the web API.</p>
+      </Card>
+      <Card title="Company-name provenance" className="nd-span-6">
+        {namesError ? <ErrorState message={`Name status unavailable: ${namesError}`}
+          onRetry={() => setRetry((value) => value + 1)} /> : !names ? <Skeleton rows={3} /> : names.stored ? <>
+          <p>{names.meta?.merged_total ?? 0} names · retrieved {names.meta?.retrieved_at ?? "not available"}</p>
+          <div className="grid gap-2">{Object.entries(names.meta?.sources ?? {}).map(([source, details]) =>
+            <p key={source} className="m-0 text-sm">{source} · {details.rows ?? 0} rows · {details.url ?? "source URL not available"}</p>)}</div>
+        </> : <EmptyState title="No local name index"
+          detail={names.hint ?? "Refresh company names before using company search."}
+          command="python -m niveshdristi data names refresh" />}
+      </Card>
+      <Card title="Synthetic demo data" className="nd-span-6">
+        <p className="mb-0">Synthetic tickers are labelled as demonstrations and do not identify real companies.</p>
+      </Card>
+      <Card title="Page guide" className="nd-span-6">
+        {GUIDE.map(([page, explanation]) => <div key={page}
+          className="border-b border-[var(--border-card)] py-2 last:border-0">
+          <strong>{page}</strong><p className="m-0 text-sm text-[var(--text-muted)]">{explanation}</p>
+        </div>)}
+      </Card>
+    </div>
+  </Shell>;
 }

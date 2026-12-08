@@ -156,7 +156,8 @@ export function searchNames(q: string, limit = 20, signal?: AbortSignal):
 }
 export function getNamesStatus():
     Promise<{ stored: boolean; meta?: { merged_total: number;
-      retrieved_at: string; sources: Record<string, { rows: number }> };
+      retrieved_at: string; sources: Record<string, { rows: number;
+        url?: string }> };
       path?: string; hint?: string }> {
   return getJson("names-status");
 }
@@ -277,15 +278,4 @@ export function getSettings():
     Promise<{ market_labels: { market_name: string; market_id: string;
       currency_code: string; timezone: string; digit_grouping: string } }> {
   return getJson("settings");
-}
-export function fmtMoney(v: number | null | undefined,
-                          code = ""): string {
-  if (v === null || v === undefined) return "—";
-  const s = v.toLocaleString(undefined,
-                             { minimumFractionDigits: 2,
-                               maximumFractionDigits: 2 });
-  return code ? `${s} ${code}` : s;
-}
-export function fmtPct(v: number | null | undefined): string {
-  return v === null || v === undefined ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
 }
