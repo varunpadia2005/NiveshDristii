@@ -224,7 +224,7 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
   .nd-shell-grid { display: block; }
   .nd-sidebar { display: none; }
   .nd-main { padding-bottom: 104px; }
-  .nd-mobile-nav { position: fixed; inset: auto 0 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; border-top: 1px solid var(--border-card); padding: 8px 4px max(8px, env(safe-area-inset-bottom)); background: var(--bg-card); }
+  .nd-mobile-nav { position: fixed; inset: auto 0 0; z-index: 30; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; border-top: 1px solid var(--border-card); padding: 8px 4px max(8px, env(safe-area-inset-bottom)); background: var(--bg-card); }
   .nd-mobile-nav a { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 4px 1px; color: var(--text-muted); font-size: .63rem; text-decoration: none; }
   .nd-mobile-nav a[aria-current="page"] { color: var(--accent); }
   .nd-span-8, .nd-span-6, .nd-span-4 { grid-column: span 12; }
@@ -336,6 +336,10 @@ html[data-motion-visible="false"] *, html[data-motion-visible="false"] *::before
 .nd-review-drawer { view-transition-name: holding-review; }
 ::view-transition-group(holding-review) { animation-duration: var(--motion-slow); animation-timing-function: var(--motion-ease-enter); }
 .nd-confetti { position: fixed; inset: 0; z-index: 70; width: 100vw; height: 100vh; pointer-events: none; }
+.nd-feature-chart { display: block; width: 100%; max-height: 300px; overflow: visible; }
+.nd-slider-label { display: block; margin-top: 18px; font-size: .83rem; font-weight: 700; }
+#time-machine-date { width: 100%; accent-color: var(--accent); }
+.nd-chart-wrap { min-height: 210px; padding: 16px 0; }
 @keyframes nd-page-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes nd-card-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes nd-header-ambient { from { opacity: .25; transform: translateX(-8px); } to { opacity: .8; transform: translateX(8px); } }

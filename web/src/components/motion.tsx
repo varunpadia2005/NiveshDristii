@@ -88,3 +88,44 @@ export function GoalMilestoneConfetti({ goals }: { goals: Array<Record<string, u
   }, [goals, motion.canAnimate]);
   return <canvas ref={canvas} className="nd-confetti" aria-hidden="true" />;
 }
+
+export function GoalFanChart({ chart, fixCommand }: {
+  chart: Record<string, unknown> | undefined; fixCommand: string;
+}) {
+  if (!chart || chart.status !== "ok" || !Array.isArray(chart.series) || !chart.series.length) {
+    const reason = typeof chart?.reason === "string" ? chart.reason : "Goal assumptions or stored history are missing.";
+    return <div className="nd-state">INSUFFICIENT DATA · {reason}<br /><code>{fixCommand}</code></div>;
+  }
+  const points = chart.series.filter((item): item is Record<string, unknown> =>
+    Boolean(item) && typeof item === "object");
+  const values = points.flatMap((point) => [point.p10, point.p50, point.p90, point.target])
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  if (!values.length) return <div className="nd-state">INSUFFICIENT DATA · {fixCommand}</div>;
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low || 1;
+  const x = (index: number) => index / Math.max(1, points.length - 1) * 100;
+  const y = (value: unknown) => 88 - ((Number(value) - low) / span) * 78;
+  const line = (key: string) => points.map((point, index) => `${x(index)},${y(point[key])}`).join(" ");
+  const band = [
+    ...points.map((point, index) => `${x(index)},${y(point.p90)}`),
+    ...points.map((point, index) => `${x(points.length - index - 1)},${y(points[points.length - index - 1].p10)}`),
+  ].join(" ");
+  const assumptions = chart.assumptions && typeof chart.assumptions === "object"
+    ? JSON.stringify(chart.assumptions) : "Assumptions unavailable";
+  return <>
+    <svg className="nd-feature-chart" viewBox="0 0 100 100" role="img"
+      aria-label="Goal simulation p10 to p90 band, median and target">
+      <title>{`${String(chart.formula ?? "n/a")}; source: ${String(chart.source ?? "n/a")}; ${assumptions}`}</title>
+      <polygon points={band} fill="var(--accent-blue)" opacity=".16" />
+      <polyline points={line("target")} fill="none" stroke="var(--caution)" strokeDasharray="2 2" pathLength="1000" className="nd-trace" />
+      <polyline points={line("p10")} fill="none" stroke="var(--accent-blue)" pathLength="1000" className="nd-trace" />
+      <polyline points={line("p50")} fill="none" stroke="var(--accent)" strokeWidth="1.5" pathLength="1000" className="nd-trace" />
+      <polyline points={line("p90")} fill="none" stroke="var(--accent-blue)" pathLength="1000" className="nd-trace" />
+    </svg>
+    <p className="text-xs text-[var(--text-muted)]">{String(chart.label)} · p10/p50/p90 · target line</p>
+    <details className="text-xs"><summary>Formula, assumptions and source</summary>
+      <p>{String(chart.formula)} · {String(chart.source)}</p><code>{assumptions}</code>
+    </details>
+  </>;
+}

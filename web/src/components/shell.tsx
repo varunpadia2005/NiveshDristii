@@ -21,6 +21,7 @@ const NAV = [
   { href: "/rebalance", label: "Smart Rebalance", icon: Scale },
   { href: "/dividends", label: "Dividend & Yield", icon: WalletCards },
   { href: "/goals", label: "Goals & Milestones", icon: Flag },
+  { href: "/time-machine", label: "Time Machine", icon: Activity },
   { href: "/stress", label: "Stress Simulator", icon: ChartNoAxesCombined },
   { href: "/tax", label: "Tax Harvest (LTCG)", icon: ReceiptText },
   { href: "/market", label: "Market Insights", icon: Globe2 },
@@ -38,7 +39,7 @@ const PAPER_LINKS = [
   ["/backtest", "Backtest"],
 ] as const;
 const PAPER_PATHS = PAPER_LINKS.map(([path]) => path);
-const MOBILE = ["/", "/rebalance", "/dividends", "/market", "/paper"];
+const MOBILE = ["/", "/rebalance", "/dividends", "/market", "/paper", "/time-machine"];
 const PORTFOLIO_PATHS = ["/", "/rebalance", "/dividends", "/goals", "/stress", "/tax"];
 
 function useOverview(fund: string | null) {

@@ -53,6 +53,11 @@ export interface FundOverview {
 
 export interface NavPoint { session: string; equity: number }
 export interface NavSeries { series: NavPoint[] }
+export interface GoalFanPoint { month: number; p10: number; p50: number; p90: number; target: number }
+export interface GoalFanChart {
+  status: string; reason?: string; label?: string; series: GoalFanPoint[];
+  assumptions?: Record<string, number | string>; formula?: string; source?: string;
+}
 
 export interface PersonalDashboard {
   status: "ok" | "empty" | "not_found";
@@ -88,7 +93,13 @@ export interface PersonalDashboard {
     sharpe_status?: string; beta: number | null; drawdown_pct: number | null;
     status: string;
   };
-  goals: Array<Record<string, unknown>>;
+  goals: Array<Record<string, unknown> & { fan_chart?: GoalFanChart }>;
+  time_machine: {
+    status: string; reason: string | null; series: Array<{
+      date: string; value: number; sectors: Record<string, number>;
+    }>;
+    label?: string; formula?: string; cash_included?: boolean; source?: string; fix_command: string;
+  };
   performance: {
     daily: Array<{ date: string; value: number }>;
     benchmark: Array<{ date: string; value: number }>;

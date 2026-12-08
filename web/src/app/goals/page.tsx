@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
 import { formatMarketDate, formatMoney, formatNumber } from "@/lib/format";
+import { GoalFanChart } from "@/components/motion";
 
 function amount(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -32,6 +33,10 @@ export default function GoalsPage() {
           <p>Assumed annual return: {formatNumber(amount(goal.assumed_return_annual_pct))}% · monthly contribution: {formatMoney(amount(goal.monthly_contribution))}</p>
           <p>Projected value: {formatMoney(amount(goal.projected_value))}</p>
           <p className="text-xs text-[var(--text-muted)]">Formula: {String(goal.formula ?? "n/a")}. Assumed returns are not forecasts.</p>
+          <h3 className="font-semibold">Goal range simulation</h3>
+          <GoalFanChart chart={goal.fan_chart as Record<string, unknown> | undefined}
+            fixCommand={'python -m niveshdristi portfolio refresh-data --portfolio "<name>"'} />
+          <p className="text-xs text-[var(--text-muted)]">Simulation using your assumed return and the portfolio's historical volatility, not a forecast.</p>
         </Card>;
       })}
       </div> : <EmptyState title="No goals configured" detail="Add goal inputs to your local goals file. The API is read-only." />}
