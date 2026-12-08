@@ -89,6 +89,86 @@ def save_policy(policy: dict[str, Any], path: Path | None = None) -> Path:
     return target
 
 
+def benchmark_sector_weights(
+    store: Path | None = None,
+    policy_file: Path | None = None,
+    min_coverage: float = 0.60,
+    override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Estimate sector weights from stored market-cap and sector snapshots."""
+    from niveshdristi.markets.context import default_profile
+    from niveshdristi.services.external_store import external_store_dir
+
+    policy = load_policy(policy_file)
+    configured = policy.get("benchmark_weights", {})
+    sector_override = override
+    if sector_override is None and isinstance(configured, dict):
+        sector_override = configured.get("sector")
+    if isinstance(sector_override, dict) and sector_override:
+        weights = {str(name): float(value) for name, value in sector_override.items()
+                   if isinstance(value, (int, float)) and math.isfinite(float(value))
+                   and float(value) >= 0}
+        if weights and sum(weights.values()) > 0:
+            return {"status": "ok", "weights": weights,
+                    "coverage": {"covered": None, "total": None, "fraction": None},
+                    "label": "user override", "source": "local analysis_policy.json"}
+
+    target = store or external_store_dir()
+    profile = default_profile()
+    universe_path = target / f"universe_{profile.default_universe}.json"
+    fetch_command = (
+        "python -m niveshdristi data store-yahoo --universe "
+        f"{profile.default_universe}"
+    )
+    try:
+        universe = json.loads(universe_path.read_text(encoding="utf-8"))
+        symbols = universe.get("symbols") if isinstance(universe, dict) else None
+    except (OSError, ValueError):
+        symbols = None
+    if not isinstance(symbols, list) or not symbols:
+        return {"status": "INSUFFICIENT DATA", "weights": {},
+                "coverage": {"covered": 0, "total": 0, "fraction": 0.0},
+                "label": "approximation, 0 of 0 stocks covered",
+                "hint": f"Fetch the stored universe with: {fetch_command}"}
+
+    caps: dict[str, float] = {}
+    covered = 0
+    total = len(symbols)
+    for symbol in symbols:
+        if not isinstance(symbol, str):
+            continue
+        try:
+            facts = json.loads((target / f"{symbol}_fundamentals.json").read_text(
+                encoding="utf-8"))
+            details = json.loads((target / f"{symbol}_details.json").read_text(
+                encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        company = details.get("profile") if isinstance(details, dict) else None
+        sector = company.get("sector") if isinstance(company, dict) else None
+        market_cap = facts.get("marketCap") if isinstance(facts, dict) else None
+        if (isinstance(sector, str) and sector.strip()
+                and isinstance(market_cap, (int, float))
+                and math.isfinite(float(market_cap)) and float(market_cap) > 0):
+            caps[sector.strip()] = caps.get(sector.strip(), 0.0) + float(market_cap)
+            covered += 1
+    fraction = covered / total
+    label = f"approximation, {covered} of {total} stocks covered"
+    if fraction < min_coverage or not caps:
+        return {"status": "INSUFFICIENT DATA", "weights": {},
+                "coverage": {"covered": covered, "total": total,
+                             "fraction": fraction},
+                "label": label,
+                "hint": f"Fetch more stored data with: {fetch_command}"}
+    cap_total = sum(caps.values())
+    return {"status": "ok",
+            "weights": {sector: value / cap_total * 100
+                        for sector, value in sorted(caps.items())},
+            "coverage": {"covered": covered, "total": total,
+                         "fraction": fraction},
+            "label": label, "source": "stored fundamentals; market-cap approximation"}
+
+
 def _returns(values: list[float]) -> list[float]:
     return [right / left - 1
             for left, right in zip(values, values[1:], strict=False) if left]
@@ -217,7 +297,17 @@ def analyze_portfolio(
             if label:
                 group[label] = group.get(label, 0.0) + float(row["weight_pct"])
         allocation[dimension] = group
-    benchmark = benchmark_weights if isinstance(benchmark_weights, dict) else {}
+    benchmark = dict(benchmark_weights) if isinstance(benchmark_weights, dict) else {}
+    if not isinstance(benchmark.get("sector"), dict):
+        policy_benchmark = rules.get("benchmark_weights")
+        sector_override = (policy_benchmark.get("sector")
+                           if isinstance(policy_benchmark, dict) else None)
+        sector_benchmark = benchmark_sector_weights(override=sector_override)
+        if sector_benchmark["status"] == "ok":
+            benchmark["sector"] = sector_benchmark["weights"]
+    else:
+        sector_benchmark = {"status": "ok", "weights": benchmark["sector"],
+                            "label": "user supplied benchmark weights"}
     symbol_targets = benchmark.get("symbol")
     if not isinstance(symbol_targets, dict):
         symbol_targets = {}
@@ -313,6 +403,7 @@ def analyze_portfolio(
               "risk_by_holding": returns_map, "actions": actions, "policy": rules,
               "correlation_pairs": corr_pairs, "swap_candidates": swap_candidates,
               "what_if_rebalance": what_if,
+              "benchmark_sector": sector_benchmark,
               "benchmark_beta": None,
               "benchmark_beta_status": "INSUFFICIENT DATA"}
     if benchmark_returns:

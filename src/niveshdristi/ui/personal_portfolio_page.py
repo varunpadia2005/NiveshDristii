@@ -132,11 +132,17 @@ def render_personal_portfolio() -> None:
     for tab, dimension in zip(allocation_tabs, ("sector", "industry", "cap_bucket"), strict=True):
         with tab:
             groups = analysis["allocation"][dimension]
+            sector_benchmark = analysis["benchmark_sector"]
+            benchmark_values = (
+                sector_benchmark.get("weights", {})
+                if dimension == "sector" and sector_benchmark.get("status") == "ok"
+                else policy["benchmark_weights"].get(dimension, {})
+            )
             if groups:
                 chart_columns = st.columns(2)
                 for column, title, values in (
                     (chart_columns[0], "Current", groups),
-                    (chart_columns[1], "Benchmark", policy["benchmark_weights"].get(dimension, {})),
+                    (chart_columns[1], "Benchmark", benchmark_values),
                 ):
                     with column:
                         st.caption(title)
@@ -152,7 +158,17 @@ def render_personal_portfolio() -> None:
                                 },
                             }, width="stretch")
                         else:
-                            st.caption("INSUFFICIENT DATA: supply benchmark weights in policy.")
+                            if dimension == "sector":
+                                hint = sector_benchmark.get("hint")
+                                st.caption(
+                                    f"{sector_benchmark['status']}: "
+                                    f"{sector_benchmark.get('label', 'coverage unavailable')}. "
+                                    f"{hint or 'Set sector weights in the local policy file.'}"
+                                )
+                            else:
+                                st.caption("INSUFFICIENT DATA: supply benchmark weights in policy.")
+                if dimension == "sector" and sector_benchmark.get("status") == "ok":
+                    st.caption(sector_benchmark.get("label", "approximation"))
                 st.write({"current weight %": groups,
                           "benchmark delta pp": analysis["benchmark_deltas_pp"][dimension]
                           or "INSUFFICIENT DATA: enter benchmark weights in Policy settings"})
