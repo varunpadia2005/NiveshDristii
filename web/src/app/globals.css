@@ -47,6 +47,17 @@ body {
   background-attachment: fixed;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+* { box-sizing: border-box; }
+button, a, select, input { -webkit-tap-highlight-color: transparent; }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+::selection { color: var(--bg-primary); background: var(--accent); }
+table { font-variant-numeric: tabular-nums; }
+.nd-card { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.nd-card:hover { box-shadow: 0 10px 28px rgba(15, 23, 42, 0.09); }
+html.dark .nd-card:hover { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
 html.dark body {
   background:
     radial-gradient(ellipse 60% 50% at 15% 10%, rgba(16, 185, 129, 0.08), transparent),

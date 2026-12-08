@@ -13,7 +13,7 @@ import {
   ListChecks, Moon, Search, Settings, Sparkles, Sun, Wallet,
 } from "lucide-react";
 import {
-  ApiError, getOverview, searchNames, type FundOverview,
+  ApiError, getHealth, getOverview, searchNames, type FundOverview, type HealthStatus,
   type NameHit,
 } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
@@ -21,9 +21,12 @@ import { useFundCtx } from "@/app/providers";
 const TABS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/explorer", label: "Explorer", icon: Globe2 },
+  { href: "/screener", label: "Screener", icon: Search },
   { href: "/watchlist", label: "Watchlist", icon: Search },
   { href: "/holdings", label: "Holdings", icon: Wallet },
   { href: "/orders", label: "Orders", icon: ArrowLeftRight },
+  { href: "/trades", label: "Trades", icon: ArrowLeftRight },
+  { href: "/pnl", label: "P&L", icon: Activity },
   { href: "/market", label: "Market", icon: Globe2 },
   { href: "/signals", label: "Signals", icon: Sparkles },
   { href: "/backtest", label: "Backtest", icon: BarChart3 },
@@ -93,6 +96,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { fund, setFund, funds } = useFundCtx();
   const { ov, err } = useOverview(fund);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  useEffect(() => {
+    let active = true;
+    const load = () => getHealth().then((data) => { if (active) setHealth(data); })
+      .catch(() => { if (active) setHealth(null); });
+    void load();
+    const timer = setInterval(load, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
   useEffect(() => {
     if (!fund && funds.length) setFund(funds[0]);
   }, [funds, fund, setFund]);
@@ -152,6 +164,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </div>
           <FundSelector />
+          <details className="text-xs"><summary>Data status: {health?.feed.state ?? "unavailable"}</summary>
+            <div className="nd-card absolute right-4 mt-2 p-3 z-30 max-w-sm">
+              <p>{health?.market_state ?? "market state unavailable"}</p>
+              <p>Snapshot age: {health?.live_snapshot_age_s ?? "n/a"} s · {health?.live_symbol_count ?? 0} symbols</p>
+              <p>Stored stock data age: {health?.stock_data_age_s ?? "n/a"} s</p>
+              <p>Feed age: {health?.feed.age_s ?? "n/a"} s · retry in {health?.feed.next_retry_s ?? "n/a"} s</p>
+              <p>Last error: {health?.feed.last_error ?? "none reported"}</p>
+            </div>
+          </details>
           <ThemeToggle />
         </div>
         <div className="max-w-6xl mx-auto flex items-center gap-2 mt-2 flex-wrap text-xs">
