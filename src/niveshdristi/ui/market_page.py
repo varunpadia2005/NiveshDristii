@@ -11,9 +11,13 @@ def render_market_overview(payload: dict, labels: dict) -> None:
         footer_strip,
         unavailable_panel,
     )
+    from niveshdristi.ui.live_panel import render_live_symbols
 
     banner_strip(payload)
     st.subheader("Market overview")
+    from niveshdristi.services.labels import market_index_symbols
+
+    render_live_symbols(list(market_index_symbols()))
     st.metric("Last data session", payload["last_data_session"] or "n/a")
     st.caption(payload["holiday_note"])
     for item in payload["unavailable"]:

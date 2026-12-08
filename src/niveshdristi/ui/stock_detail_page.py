@@ -22,6 +22,7 @@ def render_stock_detail(payload: dict, labels: dict) -> None:
         stock_card,
         why_expander,
     )
+    from niveshdristi.ui.live_panel import render_live_symbols
     from niveshdristi.ui.names import display_name, display_tag
 
     banner_strip(payload)
@@ -34,6 +35,11 @@ def render_stock_detail(payload: dict, labels: dict) -> None:
 
     dd = deep_dive(symbol, payload.get("fund_id", ""),
                    base=payload.get("fund_base"))
+    external = None
+    if payload.get("fund_id") != "demo_synthetic" and not display_tag(symbol):
+        from niveshdristi.services.external_store import read_external_stock
+
+        external = read_external_stock(symbol)
     currency = labels.get("currency_code", "")
     tags = [labels.get("market_id", "")]
     tag = display_tag(symbol)
@@ -42,16 +48,32 @@ def render_stock_detail(payload: dict, labels: dict) -> None:
 
     section_header(f"Stock detail: {display_name(symbol)}",
                    f"ticker: {symbol} · " + " · ".join(tags))
+    if external:
+        render_live_symbols([symbol])
 
     # Price chart from the stored snapshot candles
     candles = dd.get("candles")
+    if not dd.get('available') and external and external['history']:
+        import pandas as pd
+
+        st.warning('external data, unverified, not part of the fund')
+        st.line_chart(pd.DataFrame(external['history']['bars']), x='date', y='close')
+        facts = external['fundamentals'] or {}
+        st.caption(f"{facts.get('source', 'Yahoo Finance via yfinance, unverified')} · "
+                   f"fetched_at: {facts.get('fetched_at', 'not available')}")
+        for name in ('trailingPE', 'forwardPE', 'priceToBook', 'bookValue',
+                     'marketCap', 'dividendYield', 'returnOnEquity', 'debtToEquity',
+                     'trailingEps', 'fiftyTwoWeekHigh', 'fiftyTwoWeekLow'):
+            value = facts.get(name) if facts.get(name) is not None else 'not available'
+            st.write(f"{name}: {value}")
+        candles = None
     if candles is not None and hasattr(candles, "height") and candles.height:
 
         chart_frame = candles.select(
             [c for c in candles.columns if c in ("date", "close")]
         )
         st.line_chart(chart_frame, x="date", y="close", height=260)
-    else:
+    elif not (not dd.get('available') and external and external['history']):
         empty_state("no stored price data for this symbol in this fund")
 
     # Position info if held

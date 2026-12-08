@@ -8,13 +8,13 @@ import os
 import streamlit as st
 
 PAGES = ("Overview", "Watchlist", "Stock Detail", "Holdings", "Orders",
-         "Market Overview", "Deep-Dive", "Signals",
-         "Backtest Lab", "Paper Fund", "Settings")
+         "Market Overview", "Deep-Dive", "Signals", "Backtest Lab",
+         "Paper Fund", "Settings", "My Portfolio")
 
 # P19-LOOK S2: icons in the sidebar via format_func (values stay the bare
 # page names, so existing widget interactions and tests keep working).
 _PAGE_ICONS = {"Overview": "📈", "Watchlist": "🔎", "Stock Detail": "📊",
-               "Holdings": "💼", "Orders": "🧾", "Market Overview": "🌐",
+               "Holdings": "💼", "My Portfolio": "👤", "Orders": "🧾", "Market Overview": "🌐",
                "Deep-Dive": "🔬", "Signals": "✨", "Backtest Lab": "🧪",
                "Paper Fund": "📁", "Settings": "⚙️"}
 
@@ -52,8 +52,9 @@ def render_app() -> None:
 
         try:
             overview = _fo(fund_id, base=base)
-        except Exception:  # noqa: BLE001 - fall back to the base payload
+        except Exception as exc:  # noqa: BLE001 - fallback reason remains visible
             overview = {**payload, "kpis": None}
+            st.caption(f"Overview details unavailable: {type(exc).__name__}: {exc}")
         overview["fund_base"] = base
         render_fund_overview(overview, labels)
     elif page == "Watchlist":
@@ -69,6 +70,10 @@ def render_app() -> None:
             [p["instrument"]["symbol"] for p in payload["positions"]]
             or ["SYN090"])[0]
         st.session_state["dive_symbol"] = symbol
+        st.session_state["dive_symbol"] = (
+            st.text_input('Stock ticker', value=symbol).strip().upper()
+        )
+        symbol = st.session_state["dive_symbol"]
         detail = {**payload, "dive_symbol": symbol, "fund_base": base}
         render_stock_detail(detail, labels)
     elif page == "Holdings":
@@ -76,6 +81,10 @@ def render_app() -> None:
 
         overview = {**payload, "fund_base": base}
         render_holdings(overview, labels)
+    elif page == "My Portfolio":
+        from niveshdristi.ui.personal_portfolio_page import render_personal_portfolio
+
+        render_personal_portfolio()
     elif page == "Orders":
         from niveshdristi.ui.orders_page import render_orders
 
