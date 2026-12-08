@@ -7,10 +7,10 @@ const config: NextConfig = {
   // WEB-FIX-1: Next 16 dev blocks cross-origin dev resources (HMR) for
   // origins not in this list; the app is reachable at both localhost and
   // 127.0.0.1 on loopback.
-  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  allowedDevOrigins: ["127.0.0.1", "localhost", process.env.NDR_LAN_HOST ?? ""].filter(Boolean),
   async rewrites() {
     return [
-      { source: "/api/:path*", destination: "http://127.0.0.1:8000/api/:path*" },
+      { source: "/api/:path*", destination: `${process.env.NDR_WEB_API_TARGET ?? "http://127.0.0.1:8000"}/api/:path*` },
     ];
   },
 };

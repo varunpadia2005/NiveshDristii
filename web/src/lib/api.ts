@@ -13,8 +13,8 @@ export class ApiError extends Error {
   }
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const resp = await fetch(`/api/${path}`, { cache: "no-store" });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const resp = await fetch(`/api/${path}`, { cache: "no-store", signal });
   const body = await resp.json();
   if (!resp.ok) {
     throw new ApiError(resp.status, body.error ?? "unknown error",
@@ -70,6 +70,7 @@ export interface HoldingsView {
   total_value: number | null;
 }
 
+
 export interface OrdersView {
   fills: Array<{ symbol: string; side: string; quantity: number | null;
                  price: number | null; session_date: string;
@@ -107,6 +108,46 @@ export function getQuotes(symbols: string[], exchange: string):
   return getJson(`quotes?${query.toString()}`);
 }
 
+export interface LiveQuote {
+  symbol: string; status: "pending" | "ok" | "error" | "rate_limited";
+  last?: number | null; change?: number | null; change_pct?: number | null;
+  open?: number | null; high?: number | null; low?: number | null;
+  prev_close?: number | null; volume?: number | null;
+  day_range?: { low: number | null; high: number | null };
+  fifty_two_week_range?: { low: number | null; high: number | null };
+  updated_at: string | null; freshness_label: string; source: string;
+  exchange_timestamp?: string | null;
+  error?: string;
+}
+export interface LiveQuotesResponse {
+  quotes: LiveQuote[]; market_state: string; market_open: boolean;
+  source: string; updated_at: string; freshness_label: string;
+  refresh_after_s: number; holiday_note: string | null;
+}
+export interface HealthStatus {
+  explore_dir: string; fund_base: string; user_dir: string; ist_now: string;
+  market_state: string; live_snapshot_age_s: number | null;
+  live_snapshot_stale: boolean; live_symbol_count: number; stock_data_age_s: number | null;
+  feed: { state: string; age_s: number | null; last_error: string | null;
+          next_retry_s: number | null; symbol_count: number };
+}
+export function getHealth(): Promise<HealthStatus> { return getJson("health"); }
+export interface IntradayResponse {
+  symbol: string; range: string; interval: string;
+  bars: Array<{ timestamp: string; open: number | null; high: number | null;
+                low: number | null; close: number; volume: number | null }>;
+  source: string; fetched_at?: string; age_s?: number; cache_hit?: boolean;
+  measured_delay_s?: number; closed_last_session?: boolean; error?: string;
+}
+export function getIntraday(symbol: string, range: string): Promise<IntradayResponse> {
+  return getJson(`intraday?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(range)}`);
+}
+export function getLiveQuotes(symbols: string[], signal?: AbortSignal):
+    Promise<LiveQuotesResponse> {
+  return getJson(`live/quotes?symbols=${encodeURIComponent(symbols.join(","))}`,
+    signal);
+}
+
 export interface NameHit { ticker: string; name: string;
                            exchange: string; source: string }
 export function searchNames(q: string, limit = 20):
@@ -129,6 +170,7 @@ export interface ExploreBar {
 }
 export interface ExploreResult {
   bars: ExploreBar[];
+  fundamentals?: Record<string, number | string | null> | null;
   meta: { symbol: string; provider_symbol: string;
           fetched_at: string; rows: number;
           first_date: string; last_date: string };
@@ -137,6 +179,62 @@ export interface ExploreResult {
   limits: { recent_fetches: number; max_per_hour: number;
             min_interval_s: number;
             seconds_until_next_fetch: number };
+}
+export interface ExternalFrame {
+  columns: string[]; index: string[];
+  data: Array<Array<number | string | null>>;
+}
+export interface ExternalStock {
+  history: { bars: ExploreBar[]; meta: ExploreResult["meta"] };
+  fundamentals: Record<string, number | string | null> | null;
+  details: {
+    profile?: Record<string, string | number | null>;
+    analyst?: { targetMeanPrice?: number | null;
+      recommendations?: ExternalFrame | null };
+    ownership?: { heldPercentInsiders?: number | null;
+      heldPercentInstitutions?: number | null;
+      institutional_holders?: ExternalFrame | null;
+      insider_transactions?: ExternalFrame | null };
+    financials?: Record<string, ExternalFrame | null>;
+    events?: ExternalFrame | null;
+    news?: Array<Record<string, unknown>> | null;
+    source?: string; fetched_at?: string;
+  } | null;
+}
+export function getExternalStock(symbol: string): Promise<ExternalStock> {
+  return getJson(`external-stock?symbol=${encodeURIComponent(symbol)}`);
+}
+export interface ScreenerRow {
+  symbol: string; name: string | null; sector: string | null;
+  industry: string | null; price: number | null; volume: number | null;
+  change_pct: number | null; market_cap_bucket: string | null;
+  trailingPE: number | null; priceToBook: number | null;
+  marketCap: number | null; dividendYield: number | null;
+  returnOnEquity: number | null; debtToEquity: number | null;
+  fifty_two_week_position: number | null;
+  return_1m: number | null; return_6m: number | null;
+  return_1y: number | null; fetched_at: string | null;
+}
+export interface ScreenerResponse {
+  rows: ScreenerRow[]; with_data: number; total: number;
+  source: string; fetched_at: string | null;
+  bucket_thresholds: { large_min: number | null; mid_min: number | null };
+}
+export function getScreener(query = new URLSearchParams()): Promise<ScreenerResponse> {
+  return getJson(`screener?${query.toString()}`);
+}
+export interface ExternalMarket {
+  top_gainers: ScreenerRow[]; top_losers: ScreenerRow[];
+  most_active: ScreenerRow[]; fifty_two_week_highs: ScreenerRow[];
+  fifty_two_week_lows: ScreenerRow[];
+  sector_performance: Record<string, number>;
+  with_data: number; total: number; source: string; fetched_at: string | null;
+}
+export function getExternalMarket(): Promise<ExternalMarket> {
+  return getJson("external-market");
+}
+export function getExternalWatchlist(): Promise<{ symbols: string[] }> {
+  return getJson("external-watchlist");
 }
 export function getExplore(symbol: string, period: string,
                            refresh = false):
