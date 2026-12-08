@@ -4,7 +4,8 @@
 // honest tags. Open uses the Stock Detail route.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { getOverview, getWatchlist, fmtMoney, Watchlist } from "@/lib/api";
+import { getExternalWatchlist, getOverview, getWatchlist, fmtMoney, Watchlist } from "@/lib/api";
+import { useLiveQuotes } from "@/lib/useLiveQuotes";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
@@ -22,6 +23,10 @@ function WatchlistInner() {
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [pill, setPill] = useState("All");
+  const [externalSymbols, setExternalSymbols] = useState<string[]>([]);
+  useEffect(() => { getExternalWatchlist().then((result) =>
+    setExternalSymbols(result.symbols)).catch(() => setExternalSymbols([])); }, []);
+  const externalLive = useLiveQuotes(externalSymbols.slice(0, 25));
   useEffect(() => {
     if (!fund) return;
     getWatchlist(fund).then(setWl).catch(
@@ -46,6 +51,19 @@ function WatchlistInner() {
     <Shell>
       <ApiErrorBanner />
       <h1 className="text-xl font-semibold mb-1">Explore / Watchlist</h1>
+      <section className="nd-card p-3 mb-3">
+        <h2 className="font-semibold">External watchlist (read-only)</h2>
+        {!externalSymbols.length ? <p>No local watchlist file. Add symbols to{" "}
+          <code>NDR_EXPLORE_DIR/watchlist.json</code> as a JSON symbols list.</p> :
+          externalSymbols.map((symbol) => {
+            const quote = externalLive.data?.quotes.find((item) => item.symbol === symbol);
+            return <p key={symbol}><Link href={`/stock/${encodeURIComponent(symbol)}`}>
+              {symbol}</Link> · {quote?.last ?? "not available"} · DELAYED / UNVERIFIED
+              {" "}· fetched at {quote?.updated_at ?? "not available"}</p>;
+          })}
+        <p className="text-[10px]">Yahoo Finance via yfinance, unverified, possibly delayed;
+          not fund data</p>
+      </section>
       <p className="text-xs mb-4" style={{ color: "var(--text-muted)" }}>
         every symbol the fund tracks — last close and change only where the
         fund has stored snapshot data
