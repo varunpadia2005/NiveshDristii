@@ -333,6 +333,13 @@ class Handler(BaseHTTPRequestHandler):
                     {"error": message, "hint": "use the local web app"}
                 ).encode("utf-8"), origin)
                 return
+            from niveshdristi.services.local_auth import dashboard_session_allowed
+
+            if not dashboard_session_allowed(self.headers.get("Cookie")):
+                self._respond(401, json.dumps(
+                    {"error": "local session required", "hint": "unlock the local app"}
+                ).encode("utf-8"), origin)
+                return
         try:
             payload = call_service(name, self.fund_base, fund, symbol,
                                    query=self.path,
