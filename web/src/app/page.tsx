@@ -1,205 +1,124 @@
 "use client";
 
-// P20-WEB S3a: Dashboard = Overview. Hero NAV card (Chart.js line),
-// change chip (arrow + word), KPI tiles, positions cards, activity,
-// needs-attention. Mandatory wording everywhere.
-
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { getNav, getOverview, fmtMoney, NavSeries } from "@/lib/api";
+import { getNav, getOverview, type FundOverview, type NavSeries } from "@/lib/api";
 import type { ChartBar } from "@/components/PriceChart";
-
-const PriceChart = dynamic(() => import("@/components/PriceChart"),
-  { ssr: false, loading: () => (
-      <div className="animate-pulse text-sm" style={{
-        color: "var(--text-muted)" }}>Loading chart…</div>
-    ) });
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
+import { formatMoney, formatNumber, formatSignedPercent } from "@/lib/format";
+import { Badge, Card, DataTable, EmptyState, ErrorState, PriceChange,
+  Skeleton, Stat, type DataColumn } from "@/components/ui";
 
-
-function BannerStrip({ ov }: {
-  ov: NonNullable<Awaited<ReturnType<typeof getOverview>>> }) {
-  return (
-    <div className="flex flex-col gap-2 mb-4">
-      {ov.banner && (
-        <div className="nd-badge-caution !block rounded-xl p-3 text-sm">
-          {ov.banner}
-        </div>
-      )}
-      {ov.rates_banner && (
-        <div className="nd-badge-neg !block rounded-xl p-3 text-sm">
-          {ov.rates_banner}
-        </div>
-      )}
-      <div className="rounded-xl p-3 text-sm"
-        style={{ background: "var(--pos-bg)",
-                 border: "1px solid var(--pos-border)" }}>
-        {ov.disclaimer}
-      </div>
-    </div>
-  );
-}
-
-function DashboardInner() {
-  const { fund } = useFundCtx();
-  const [ov, setOv] = useState<Awaited<ReturnType<typeof getOverview>> | null>(
-    null);
-  const [nav, setNav] = useState<NavSeries | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!fund) return;
-    setErr(null);
-    getOverview(fund).then(setOv).catch(
-      (e) => setErr(`${e.error} — ${e.hint}`));
-    getNav(fund).then(setNav).catch(() => setNav(null));
-  }, [fund]);
-
-  if (err) return <div className="nd-badge-neg">{err}</div>;
-  if (!ov) {
-    return (
-      <div className="nd-card p-6 animate-pulse text-sm"
-        style={{ color: "var(--text-muted)" }}>Loading fund…</div>
-    );
-  }
-  const cur = ov.market_labels.currency_code;
-  const kpis = ov.kpis;
-  const navPts = nav?.series ?? [];
-  const dayChange = navPts.length >= 2
-    ? navPts[navPts.length - 1].equity - navPts[navPts.length - 2].equity
-    : null;
-  const startEquity = navPts.length ? navPts[0].equity : null;
-  const lastEquity = navPts.length
-    ? navPts[navPts.length - 1].equity : null;
-  const totalPct = startEquity && lastEquity
-    ? (lastEquity - startEquity) / startEquity * 100 : null;
-
-  return (
-    <div>
-      <BannerStrip ov={ov} />
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="nd-card p-5" data-testid="hero-nav">
-          <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-            Fund value (last close)
-          </div>
-          <div className="text-4xl font-bold mt-1"
-            style={{ color: "var(--text-primary)" }}>
-            {kpis ? kpis.fund_value : "—"}
-          </div>
-          {dayChange !== null && (
-            <div className="mt-2">
-              <span className={dayChange >= 0 ? "nd-badge-pos"
-                                              : "nd-badge-neg"}>
-                {dayChange >= 0 ? "▲" : "▼"} {Math.abs(dayChange).toFixed(2)}{" "}
-                {dayChange >= 0 ? "up" : "down"} vs previous close
-              </span>
-            </div>
-          )}
-          {totalPct !== null && (
-            <div className="text-xs mt-2"
-              style={{ color: "var(--text-muted)" }}>
-              Total return since start: {totalPct >= 0 ? "▲" : "▼"}{" "}
-              {totalPct >= 0 ? "up" : "down"} {totalPct.toFixed(2)}% —
-              pipeline demonstration only; not evidence of performance
-            </div>
-          )}
-        </div>
-        <div className="nd-card p-5">
-          {navPts.length >= 2 ? (
-            <PriceChart
-              bars={navPts.map((p) => ({ date: p.session,
-                close: p.equity }))}
-              currencyCode=""
-              dark={false}
-              storageKey="nav"
-              ariaLabel="NAV chart (fund value per recorded session)" />
-          ) : (
-            <div className="text-sm" style={{ color: "var(--text-muted)" }}>
-              no NAV series yet — run <code>nd paper tick</code>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3 mt-4">
-        {[
-          ["Last-session net P&L", kpis?.net_pnl_session ?? "—",
-           "gross shown separately"],
-          ["Last-session gross P&L", kpis?.gross_pnl_session ?? "—",
-           "before fees and slippage"],
-          ["Cash", fmtMoney(ov.cash, cur),
-           `ledger verify: ${ov.verify} · ${ov.records} sessions`],
-        ].map(([label, value, caption]) => (
-          <div key={label} className="nd-card p-4">
-            <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {label}
-            </div>
-            <div className="text-xl font-semibold">{value}</div>
-            <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {caption}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <h2 className="text-lg font-semibold mt-6 mb-2">Positions</h2>
-      {ov.positions_view.length === 0 ? (
-        <div className="nd-card p-4 text-sm">
-          no open positions — run <code>nd paper tick</code> or generate a
-          demo fund
-        </div>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {ov.positions_view.map((p) => (
-            <div key={p.symbol} className="nd-card p-4">
-              <div className="flex justify-between">
-                <span className="font-medium">
-                  Synthetic Co {p.symbol.replace(/^SYN0*/, "")} (demo)
-                </span>
-                <span className="text-xs" style={{
-                  color: "var(--text-muted)" }}>{p.symbol}</span>
-              </div>
-              <div className="nd-badge-caution inline-block mt-1">
-                synthetic demo data
-              </div>
-              <div className="text-sm mt-2">
-                {p.quantity.toLocaleString()} @ avg{" "}
-                {p.avg_cost ? fmtMoney(p.avg_cost, cur) : "n/a"}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <h2 className="text-lg font-semibold mt-6 mb-2">
-        What changed in the last session
-      </h2>
-      <div className="nd-card p-4 text-sm">
-        {ov.change_feed.length === 0 ? "no events recorded"
-          : ov.change_feed.map((e, i) => (
-            <div key={i}>{e.event}: {e.detail}</div>
-          ))}
-      </div>
-
-      <h2 className="text-lg font-semibold mt-6 mb-2">Needs attention</h2>
-      <div className="nd-card p-4 text-sm">
-        {ov.needs_attention.length === 0 ? "nothing pending"
-          : ov.needs_attention.map((n, i) => <div key={i}>• {n}</div>)}
-      </div>
-      <div className="text-xs mt-2" style={{ color: "var(--text-muted)" }}>
-        as-of: {ov.as_of} · {ov.market_labels.market_name} ·{" "}
-        {ov.market_labels.currency_code}
-      </div>
-    </div>
-  );
-}
+const PriceChart = dynamic(() => import("@/components/PriceChart"), {
+  ssr: false, loading: () => <Skeleton rows={5} />,
+});
+type Position = FundOverview["positions_view"][number];
+const POSITION_COLUMNS: DataColumn<Position>[] = [
+  { key: "symbol", label: "Instrument", value: (row) => row.symbol,
+    render: (row) => <Link href={`/stock/${encodeURIComponent(row.symbol)}`}
+      className="font-semibold text-[var(--text-primary)]">{row.symbol}</Link> },
+  { key: "quantity", label: "Quantity", numeric: true, value: (row) => row.quantity,
+    render: (row) => formatNumber(row.quantity) },
+  { key: "avg", label: "Average cost", numeric: true, value: (row) => row.avg_cost,
+    render: (row) => formatMoney(row.avg_cost) },
+  { key: "close", label: "Last close", numeric: true, value: (row) => row.last_close,
+    render: (row) => formatMoney(row.last_close) },
+  { key: "return", label: "Return", numeric: true, value: (row) => row.unrealised_pct,
+    render: (row) => <PriceChange value={row.unrealised_pct}>{formatSignedPercent(row.unrealised_pct)}</PriceChange> },
+];
 
 export default function DashboardPage() {
-  return (
-    <Shell>
-      <ApiErrorBanner />
-      <DashboardInner />
-    </Shell>
-  );
+  const { fund, marketProfile } = useFundCtx();
+  const [overview, setOverview] = useState<FundOverview | null>(null);
+  const [nav, setNav] = useState<NavSeries | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!fund) return;
+    let active = true;
+    Promise.all([getOverview(fund), getNav(fund)]).then(([nextOverview, nextNav]) => {
+      if (active) { setOverview(nextOverview); setNav(nextNav); setError(""); }
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [fund]);
+  const points = nav?.series ?? [];
+  const dailyChange = points.length > 1
+    ? (points.at(-1)!.equity / points.at(-2)!.equity - 1) * 100 : null;
+  const chartBars: ChartBar[] = points.map((point) => ({ date: point.session, close: point.equity }));
+  return <Shell>
+    <ApiErrorBanner />
+    <div className="nd-page-heading"><div><h1>Portfolio dashboard</h1>
+      <p>Selected fund ledger and recorded snapshots.</p></div>
+      <Badge tone="warning">EDUCATIONAL RESEARCH</Badge></div>
+    {error && <ErrorState message={error} />}
+    {!overview && !error && <Card><Skeleton rows={7} /></Card>}
+    {overview && <>
+      {overview.banner && <div className="nd-state mb-3">{overview.banner}</div>}
+      {overview.rates_banner && <div className="nd-state nd-state-error mb-3">{overview.rates_banner}</div>}
+      <div className="nd-page-grid mb-4">
+        <Card className="nd-span-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <Stat label="Fund value · last close" value={overview.kpis?.fund_value ?? "not available"}
+              detail={`Recorded as of ${overview.as_of}`} />
+            <div className="text-right"><span className="text-xs text-[var(--text-muted)]">Session change</span>
+              <div className="mt-1"><PriceChange value={dailyChange}>{formatSignedPercent(dailyChange)}</PriceChange></div></div>
+          </div>
+          <p className="mb-0 mt-4 text-xs text-[var(--text-muted)]">{overview.disclaimer}</p>
+        </Card>
+        <Card className="nd-span-4" title="Data integrity">
+          <Stat label="Ledger" value={overview.verify} detail={`${overview.records} recorded sessions`} />
+          <p className="mb-0 mt-3 text-sm">{overview.halted ? `Halted · ${overview.halt_reason ?? "reason unavailable"}` : "No halt reported"}</p>
+        </Card>
+        <Card title="Fund value history" className="nd-span-8">
+          {chartBars.length > 1 ? <PriceChart bars={chartBars}
+            marketProfile={marketProfile} currencyCode={marketProfile?.currency_code ?? ""}
+            dark={typeof document !== "undefined" && document.documentElement.classList.contains("dark")}
+            storageKey="nav" ariaLabel="Fund value chart by recorded session" /> :
+            <EmptyState title="No NAV series" detail="No fund history is stored for charting."
+              command="python -m niveshdristi paper tick" />}
+        </Card>
+        <Card title="Session summary" className="nd-span-4">
+          <div className="grid gap-4">
+            <Stat label="Net P&L" value={overview.kpis?.net_pnl_session ?? "not available"} />
+            <Stat label="Gross P&L" value={overview.kpis?.gross_pnl_session ?? "not available"} detail="Before fees and slippage" />
+            <Stat label="Cash" value={formatMoney(overview.cash)} />
+          </div>
+        </Card>
+      </div>
+      <section className="mb-5">
+        <div className="nd-page-heading"><div><h2>Positions</h2><p>Snapshot values, not live marks.</p></div></div>
+        <Card>{overview.positions_view.length ? <DataTable rows={overview.positions_view}
+          columns={POSITION_COLUMNS} rowKey={(row) => row.symbol} /> :
+          <EmptyState title="No open positions" detail="The selected fund has no positions in its latest snapshot." />}</Card>
+      </section>
+      <div className="nd-page-grid mb-5">
+        <Card title="My Portfolio" className="nd-span-6">
+          <p className="text-sm text-[var(--text-secondary)]">Import a personal holdings file and review private local analytics in Streamlit. Holdings stay on this computer.</p>
+          <a href="http://localhost:8501" target="_blank" rel="noreferrer" className="nd-primary-button inline-block no-underline">Open local portfolio app</a>
+          <p className="mb-1 mt-3 text-xs text-[var(--text-muted)]">Preview an export first:</p>
+          <code>python -m niveshdristi portfolio import &quot;&lt;path-to-your-export.csv&gt;&quot; --preview</code>
+        </Card>
+        <Card title="External market data" className="nd-span-6">
+          <p className="text-sm text-[var(--text-secondary)]">Unverified third-party market data is kept separate from this fund ledger.</p>
+          <Link className="nd-primary-button inline-block no-underline" href="/market">Explore market data</Link>
+          <p className="mb-0 mt-3 text-xs text-[var(--text-muted)]">Yahoo Finance via yfinance · possibly delayed · not investment advice</p>
+        </Card>
+      </div>
+      <div className="nd-page-grid">
+        <Card title="Recent activity" className="nd-span-6">
+          {overview.change_feed.length ? overview.change_feed.slice(0, 6).map((item, index) =>
+            <p key={index} className="border-b border-[var(--border-card)] py-2 last:border-0">{item.event} · {item.detail}</p>) :
+            <EmptyState title="No activity recorded" detail="No recent ledger events are available." />}
+        </Card>
+        <Card title="Needs attention" className="nd-span-6">
+          {overview.needs_attention.length ? overview.needs_attention.map((item, index) =>
+            <p key={index} className="border-b border-[var(--border-card)] py-2 last:border-0">{item}</p>) :
+            <EmptyState title="Nothing pending" detail="No review items are recorded." />}
+        </Card>
+      </div>
+      <p className="mt-4 text-xs text-[var(--text-muted)]">{overview.market_labels.market_name} · {overview.market_labels.currency_code} · as of {overview.as_of}</p>
+    </>}
+  </Shell>;
 }
