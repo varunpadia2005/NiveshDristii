@@ -203,6 +203,16 @@ function ExplorerInner() {
             close: b.close, volume: b.volume }))}
             currencyCode="INR" dark={false} storageKey="explorer"
             ariaLabel={`Explorer chart for ${selected?.name ?? result.meta.symbol}`} />
+          <section className="nd-card p-4 mt-3" aria-label="Yahoo fundamentals">
+            <h2 className="font-semibold">Fundamentals</h2>
+            <p className="text-xs">{result.fundamentals?.source ?? 'Yahoo Finance via yfinance, unverified'} · fetched_at: {result.fundamentals?.fetched_at ?? 'not available'}</p>
+            <dl className="grid grid-cols-2 gap-2 mt-2 text-sm">
+              {['trailingPE', 'forwardPE', 'priceToBook', 'bookValue', 'marketCap',
+                'dividendYield', 'returnOnEquity', 'debtToEquity', 'trailingEps',
+                'fiftyTwoWeekHigh', 'fiftyTwoWeekLow'].map((field) =>
+                <div key={field}><dt>{field}</dt><dd>{result.fundamentals?.[field] ?? 'not available'}</dd></div>)}
+            </dl>
+          </section>
         </>
       )}
       {!selected && !loading && !error && (
