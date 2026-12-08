@@ -29,7 +29,8 @@ export function FundProvider({ children }: { children: React.ReactNode }) {
         setApiError(null);
         const saved = localStorage.getItem("nd-fund");
         setFundState(saved && d.funds.includes(saved)
-          ? saved : (d.funds[0] ?? null));
+          ? saved : (d.funds.includes("real_nifty50_paper")
+            ? "real_nifty50_paper" : (d.funds[0] ?? null)));
       }).catch((e: unknown) => {
         // the loopback API may still be starting up; retry, then surface
         // the error state - a failed request must NEVER leave a

@@ -32,8 +32,8 @@ function OrdersInner() {
       <ApiErrorBanner />
       <h1 className="text-xl font-semibold mb-1">Orders / Activity</h1>
       <p className="text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-        fills and pending gated orders from the ledger and broker cache —
-        nothing estimated
+        Paper / simulated fills and pending gated orders from the ledger and
+        broker cache — nothing estimated
       </p>
       {err && <div className="nd-badge-neg">{err}</div>}
       {!o ? (
@@ -124,7 +124,7 @@ function OrdersInner() {
               )}
               <div className="text-xs mt-2"
                 style={{ color: "var(--text-muted)" }}>
-                * synthetic demo data
+                {fund === "demo_synthetic" ? "* synthetic demo data" : "Paper / simulated orders"}
               </div>
             </>
           ) : (

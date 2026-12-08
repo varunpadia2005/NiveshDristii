@@ -21,6 +21,10 @@ function PaperInner() {
     <Shell>
       <ApiErrorBanner />
       <h1 className="text-xl font-semibold mb-1">Paper Fund</h1>
+      <p className="text-xs mb-4">Paper / simulated portfolio and P&amp;L,
+        never real broker positions. {fund === "demo_synthetic"
+          ? "Synthetic demo fund." : "Stored external price history; Yahoo Finance via yfinance, unverified, possibly delayed."}
+      </p>
       {err && <div className="nd-badge-neg">{err}</div>}
       {!ov ? (
         <div className="nd-card p-6 animate-pulse text-sm">Loading...</div>
