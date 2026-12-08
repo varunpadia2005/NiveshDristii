@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { MOTION } from "@/lib/motion";
 
 export function Card({ children, className = "", title, action }: {
   children: ReactNode; className?: string; title?: string; action?: ReactNode;
@@ -34,11 +35,23 @@ export function Badge({ children, tone = "neutral" }: {
 export function PriceChange({ value, children }: {
   value: number | null | undefined; children?: ReactNode;
 }) {
+  const previous = useRef(value);
+  const [flash, setFlash] = useState("");
+  useEffect(() => {
+    let timer: number | undefined;
+    if (value !== null && value !== undefined && previous.current !== null &&
+        previous.current !== undefined && value !== previous.current) {
+      setFlash(value > previous.current ? "up" : "down");
+      timer = window.setTimeout(() => setFlash(""), MOTION.duration.flash);
+    }
+    previous.current = value;
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
+  }, [value]);
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return <span className="nd-change">n/a</span>;
   }
   const up = value >= 0;
-  return <span className={`nd-change ${up ? "nd-up" : "nd-down"}`}>
+  return <span className={`nd-change ${up ? "nd-up" : "nd-down"}`} data-flash={flash}>
     {up ? <ArrowUp size={14} aria-hidden="true" /> :
       <ArrowDown size={14} aria-hidden="true" />}
     <span>{children ?? `${up ? "+" : ""}${value.toFixed(2)}%`}</span>
@@ -54,7 +67,7 @@ export function Sparkline({ values, label }: { values: number[]; label: string }
     `${(index / (finite.length - 1)) * 100},${28 - ((value - low) / span) * 24}`,
   ).join(" ");
   return <svg viewBox="0 0 100 32" role="img" aria-label={label} className="nd-sparkline">
-    <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" />
+    <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" pathLength="1000" className="nd-trace" />
   </svg>;
 }
 

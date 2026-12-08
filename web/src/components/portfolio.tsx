@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { CountUp } from "@/components/motion";
 
 export function PortfolioKpi({ title, value, detail, tone = "blue", children }:
     { title: string; value: ReactNode; detail?: ReactNode;
@@ -22,7 +23,7 @@ export function ScoreRing({ score, label, size = 112 }:
     <div className="nd-score-ring" role="img"
       aria-label={valid ? `${label ?? "Score"}: ${shown.toFixed(0)} out of 100` : `${label ?? "Score"}: not available`}
       style={{ width: size, height: size, "--score": shown } as React.CSSProperties}>
-      <span>{valid ? shown.toFixed(0) : "n/a"}</span>
+      <span><CountUp value={valid ? shown : null} format={(value) => value.toFixed(0)} /></span>
     </div>
     {label && <span className="text-sm font-semibold">{label}</span>}
   </div>;
@@ -45,8 +46,8 @@ export function AllocationDonut({ rows, label = "Allocation" }:
     <circle cx="60" cy="60" r="43" fill="none" stroke="var(--border-card)" strokeWidth="18" />
     {segments.map((item) => <circle key={item.label} cx="60" cy="60" r="43"
       fill="none" stroke={item.color} strokeWidth="18" pathLength="100"
-      strokeDasharray={`${item.length} ${100 - item.length}`}
-      strokeDashoffset={-item.offset} transform="rotate(-90 60 60)" />)}
+      strokeDashoffset={-item.offset} transform="rotate(-90 60 60)" className="nd-donut-segment"
+      style={{ "--donut-segment": `${item.length} ${100 - item.length}` } as React.CSSProperties} />)}
     <text x="60" y="64" textAnchor="middle" fill="var(--text-primary)"
       fontSize="10" fontWeight="700">{label}</text>
   </svg>;
@@ -84,7 +85,7 @@ export function PortfolioLine({ values, label, height = 150 }:
   const coords = points.map(([x, y]) => `${x},${y}`).join(" ");
   return <svg viewBox={`0 0 100 ${height}`} role="img" aria-label={label}
     className="nd-donut w-full">
-    <polyline points={coords} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    <polyline points={coords} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" pathLength="1000" className="nd-trace" />
   </svg>;
 }
 
@@ -102,14 +103,14 @@ export function PortfolioCompareChart({ portfolio, benchmark, label }:
   ).join(" ");
   return <svg viewBox="0 0 100 150" role="img" aria-label={label} className="nd-compare-chart">
     <polyline points={points(benchmark)} fill="none" stroke="var(--accent-purple)"
-      strokeWidth="2" strokeDasharray="4 2" vectorEffect="non-scaling-stroke" />
+      strokeWidth="2" strokeDasharray="4 2" vectorEffect="non-scaling-stroke" pathLength="1000" className="nd-trace" />
     <polyline points={points(portfolio)} fill="none" stroke="var(--accent)"
-      strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+      strokeWidth="2.5" vectorEffect="non-scaling-stroke" pathLength="1000" className="nd-trace" />
   </svg>;
 }
 
-export function Drawer({ title, open, onClose, children }:
-    { title: string; open: boolean; onClose: () => void; children: ReactNode }) {
+export function Drawer({ title, open, onClose, children, shared = false }:
+    { title: string; open: boolean; onClose: () => void; children: ReactNode; shared?: boolean }) {
   useEffect(() => {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -121,7 +122,7 @@ export function Drawer({ title, open, onClose, children }:
   if (!open) return null;
   return <>
     <button className="nd-drawer-backdrop" onClick={onClose} aria-label="Close drawer" />
-    <aside className="nd-drawer" role="dialog" aria-modal="true" aria-label={title}>
+    <aside className={`nd-drawer${shared ? " nd-review-drawer" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
       <header className="mb-5 flex items-center justify-between gap-4">
         <h2 className="m-0 text-xl font-bold">{title}</h2>
         <button type="button" className="nd-button" onClick={onClose} aria-label="Close drawer">

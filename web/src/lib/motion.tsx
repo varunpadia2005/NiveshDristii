@@ -5,7 +5,12 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 export type MotionMode = "full" | "reduced" | "off";
 
 export const MOTION = {
-  duration: { fast: 120, standard: 220, slow: 480, shimmer: 1500, success: 720 },
+  duration: {
+    fast: 120, standard: 220, slow: 480, shimmer: 1500, success: 720,
+    flash: 700, ambient: 24000, logo: 1600, tagline: 1400, shake: 320,
+  },
+  canvas: { targetFrameMs: 33, slowFrameMs: 42, slowFrames: 8,
+    particlesPerArea: 24000, minParticles: 18, maxParticles: 48, linkDistance: 100 },
   easing: {
     standard: "cubic-bezier(0.2, 0.75, 0.25, 1)",
     enter: "cubic-bezier(0.16, 1, 0.3, 1)",
@@ -67,6 +72,16 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     root.setProperty("--motion-ease", MOTION.easing.standard);
     root.setProperty("--motion-ease-enter", MOTION.easing.enter);
     root.setProperty("--motion-success", `${Math.max(1, MOTION.duration.success * scale)}ms`);
+    root.setProperty("--motion-stagger-step", `${MOTION.stagger.step}ms`);
+    root.setProperty("--motion-stagger-limit", String(MOTION.stagger.maxItems));
+    for (let index = 0; index < MOTION.stagger.maxItems; index += 1) {
+      root.setProperty(`--motion-delay-${index + 1}`, `${motionDelay(index)}ms`);
+    }
+    root.setProperty("--motion-flash", `${MOTION.duration.flash}ms`);
+    root.setProperty("--motion-ambient", `${MOTION.duration.ambient}ms`);
+    root.setProperty("--motion-logo", `${MOTION.duration.logo}ms`);
+    root.setProperty("--motion-tagline", `${MOTION.duration.tagline}ms`);
+    root.setProperty("--motion-shake", `${MOTION.duration.shake}ms`);
   }, [mode, visible]);
   const value = useMemo<MotionValue>(() => ({
     mode,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { AllocationDonut, Drawer, PortfolioCompareChart, PortfolioKpi, ScoreRing, WeightBars } from "@/components/portfolio";
+import { CountUp, GoalMilestoneConfetti } from "@/components/motion";
 import { Badge, Card, EmptyState, ErrorState, PriceChange, Skeleton, Sparkline } from "@/components/ui";
 import { ApiError, getPersonalDashboard, type PersonalDashboard } from "@/lib/api";
 import { formatMarketDate, formatMoney, formatNumber, formatSignedPercent } from "@/lib/format";
@@ -74,6 +75,16 @@ export default function DashboardPage() {
   const reviewActions = data?.analysis.actions.filter((row) => row.symbol === reviewSymbol) ?? [];
   const reviewTriggers = data?.analysis.triggers.filter((row) => row.symbol === reviewSymbol) ?? [];
   const reviewTax = data?.tax.holdings.find((row) => row.symbol === reviewSymbol);
+  const openReview = (symbol: string) => {
+    const source = document.getElementById(`holding-${encodeURIComponent(symbol)}`);
+    const viewDocument = document as Document & { startViewTransition?: (update: () => void) => unknown };
+    if (!source || !viewDocument.startViewTransition) { setReviewSymbol(symbol); return; }
+    source.style.viewTransitionName = "holding-review";
+    viewDocument.startViewTransition(() => {
+      source.style.viewTransitionName = "none";
+      setReviewSymbol(symbol);
+    });
+  };
 
   return <Shell>
     <ApiErrorBanner />
@@ -111,7 +122,7 @@ export default function DashboardPage() {
       </div>
       <div className="nd-portfolio-kpi-grid">
         <PortfolioKpi title="Total Portfolio Value" tone="blue"
-          value={formatMoney(data.kpis.total_value)}
+          value={<CountUp value={data.kpis.total_value} format={formatMoney} fallback="not available" />}
           detail={data.kpis.total_value_reason ?? "All values from stored or manual prices"}>
           <div className="mt-2 flex flex-wrap gap-4 text-xs">
             <span>Today <PriceChange value={data.kpis.today_change}>{formatMoney(data.kpis.today_change)}</PriceChange></span>
@@ -119,15 +130,16 @@ export default function DashboardPage() {
             <span>Since cost {formatSignedPercent(data.kpis.cost_return_pct)}</span>
           </div>
         </PortfolioKpi>
-        <PortfolioKpi title="Available Cash" tone="green" value={formatMoney(data.kpis.cash_balance)}
+        <PortfolioKpi title="Available Cash" tone="green" value={<CountUp value={data.kpis.cash_balance} format={formatMoney} fallback="not available" />}
           detail={data.kpis.cash_balance === null ? "Set cash_balance in local settings to include it." : "Local setting"} />
         <PortfolioKpi title="Projected Annual Income" tone="purple"
-          value={formatMoney(data.kpis.projected_annual_income)}
+          value={<CountUp value={data.kpis.projected_annual_income} format={formatMoney} fallback="not available" />}
           detail={`${data.kpis.dividend_status} · average yield ${formatSignedPercent(data.kpis.average_yield_pct)}`} />
         <PortfolioKpi title="Health Score" tone="teal" value={<ScoreRing score={data.health.score}
           label={data.health.label} size={82} />} detail={data.health.formula ?? data.health.status} />
       </div>
       <div className="nd-dashboard-grid mt-4">
+        <GoalMilestoneConfetti goals={data.goals} />
         <Card title="Portfolio Health & Risk">
           <ScoreRing score={data.health.score} label={data.health.label} />
           <p className="mt-3 text-sm">Diversification formula: {data.health.formula ?? "n/a"}</p>
@@ -203,7 +215,8 @@ export default function DashboardPage() {
         <Card title={`Current Holdings (${data.holdings.filter((row) => row.quantity !== null).length} assets)`} className="nd-dashboard-span-2">
           {data.holdings.length ? <div className="nd-table-scroll"><table className="nd-table">
             <thead><tr>{["Asset", "Allocation", "Shares", "Average cost", "Price", "Value", "Return", "Trend", "Source", "Review"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
-            <tbody>{data.holdings.map((row) => <tr key={row.symbol}>
+            <tbody>{data.holdings.map((row) => <tr key={row.symbol} id={`holding-${encodeURIComponent(row.symbol)}`}
+              className={reviewSymbol === row.symbol ? "nd-review-source" : ""}>
               <td><span className="nd-letter-avatar" aria-hidden="true">{row.symbol.slice(0, 1)}</span>{" "}
                 <strong>{row.name ?? row.symbol}</strong><br /><small>{row.symbol}</small></td>
               <td>{row.weight_pct === null ? "n/a" : `${formatNumber(row.weight_pct)}%`}</td>
@@ -213,7 +226,7 @@ export default function DashboardPage() {
               <td><Badge tone={row.freshness === "LIVE" ? "positive" : "warning"}>{row.freshness}</Badge>
                 <div className="text-xs">{row.price_source}{row.manual_price_age_days !== null ? ` · ${row.manual_price_age_days}d old` : ""}</div>
                 {row.as_of && <small>{formatMarketDate(row.as_of)}</small>}</td>
-              <td><button type="button" className="nd-button" onClick={() => setReviewSymbol(row.symbol)}>Review</button>
+              <td><button type="button" className="nd-button" onClick={() => openReview(row.symbol)}>Review</button>
                 <details><summary aria-label={`More details for ${row.symbol}`}>···</summary>
                   <p>{row.asset_class ?? "Unmapped class"} · {row.asset_class_reason ?? "no mapping reason"}</p>
                   <p>{row.source}</p></details></td>
@@ -227,7 +240,7 @@ export default function DashboardPage() {
         <Link className="nd-button no-underline" href="/dividends">Dividend calendar</Link>
       </div>
       <p className="mt-4 text-xs text-[var(--text-muted)]">Source: {data.source}. Yahoo Finance data is unverified and possibly delayed. Missing values are not estimated.</p>
-      <Drawer title={`Review ${reviewSymbol}`} open={Boolean(reviewRow)} onClose={() => setReviewSymbol("")}>
+      <Drawer title={`Review ${reviewSymbol}`} open={Boolean(reviewRow)} onClose={() => setReviewSymbol("")} shared>
         {reviewRow && <>
           <p>{reviewRow.name ?? reviewRow.symbol} · {reviewRow.symbol}</p>
           <p>Value {formatMoney(reviewRow.value)} · gain/loss {formatMoney(reviewRow.gain)} ({formatSignedPercent(reviewRow.gain_pct)})</p>
