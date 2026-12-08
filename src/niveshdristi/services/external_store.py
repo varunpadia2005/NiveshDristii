@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import sys
 import time
@@ -175,11 +176,15 @@ def screen_stocks(store: Path | None = None, filters: dict | None = None,
                   large_min: float | None = None,
                   mid_min: float | None = None) -> dict:
     """Read stored symbols; null metrics never pass a numeric filter."""
+    from niveshdristi.markets.context import market_data_index_symbols
+
     target = store or external_store_dir()
     filters = filters or {}
     rows = []
+    index_symbols = set(market_data_index_symbols())
     symbols = [path.name.removesuffix("_meta.json")
-               for path in target.glob("*_meta.json")]
+               for path in target.glob("*_meta.json")
+               if path.name.removesuffix("_meta.json") not in index_symbols]
     for symbol in sorted(symbols):
         stock = read_external_stock(symbol, target)
         if stock is None:
@@ -249,6 +254,7 @@ def screen_stocks(store: Path | None = None, filters: dict | None = None,
 def external_market_overview(store: Path | None = None) -> dict:
     result = screen_stocks(store)
     rows = result["rows"]
+    target = store or external_store_dir()
     def numeric(row, field):
         return row[field] if isinstance(row.get(field), (int, float)) else 0
     movers = [row for row in rows if row["change_pct"] is not None]
@@ -256,6 +262,7 @@ def external_market_overview(store: Path | None = None) -> dict:
     for row in rows:
         if row["sector"] and row["return_1m"] is not None:
             sector_rows.setdefault(row["sector"], []).append(row["return_1m"])
+    mood = _stored_market_mood(target, rows)
     return {"top_gainers": sorted(movers, key=lambda row: numeric(row, "change_pct"),
                                   reverse=True)[:5],
             "top_losers": sorted(movers, key=lambda row: numeric(row, "change_pct"))[:5],
@@ -269,8 +276,75 @@ def external_market_overview(store: Path | None = None) -> dict:
                                     and row["fifty_two_week_position"] <= 5],
             "sector_performance": {name: sum(values) / len(values)
                                    for name, values in sector_rows.items()},
+            "market_mood": mood,
             "with_data": result["with_data"], "total": result["total"],
             "source": result["source"], "fetched_at": result["fetched_at"]}
+
+
+def _stored_market_mood(store: Path, rows: list[dict]) -> dict:
+    from niveshdristi.markets.context import default_profile
+
+    profile = default_profile()
+    index_symbol = profile.volatility_index_symbol
+    index = read_external_stock(index_symbol, store) if index_symbol else None
+    index_bars = index["history"]["bars"] if index else []
+    volatility_score = None
+    latest_volatility = None
+    if len(index_bars) >= 2:
+        observations = [
+            row["close"]
+            for row in index_bars
+            if isinstance(row.get("close"), (int, float))
+            and math.isfinite(row["close"])
+        ]
+        if len(observations) >= 2:
+            latest_volatility = observations[-1]
+            volatility_score = (
+                sum(value <= latest_volatility for value in observations)
+                / len(observations)
+                * 100
+            )
+
+    universe_name = profile.default_universe
+    universe_path = store / f"universe_{universe_name}.json"
+    try:
+        universe_data = json.loads(universe_path.read_text(encoding="utf-8"))
+        universe = universe_data.get("symbols", []) if isinstance(universe_data, dict) else []
+    except (OSError, ValueError):
+        universe = []
+    by_symbol = {row["symbol"]: row for row in rows if isinstance(row.get("symbol"), str)}
+    changes: list[float] = []
+    for symbol in universe:
+        row = by_symbol.get(symbol) if isinstance(symbol, str) else None
+        value = row.get("change_pct") if row else None
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            changes.append(float(value))
+    advancers = sum(value > 0 for value in changes)
+    decliners = sum(value < 0 for value in changes)
+    breadth_score = advancers / len(changes) * 100 if changes else None
+    value = ((breadth_score + (100 - volatility_score)) / 2
+             if breadth_score is not None and volatility_score is not None else None)
+    return {
+        "value": value,
+        "status": "ok" if value is not None else "INSUFFICIENT DATA",
+        "label": "indicator, not a prediction",
+        "formula": (
+            "(advancers ÷ stored members with daily changes × 100 + "
+            "100 − stored volatility-index historical percentile) ÷ 2"
+        ),
+        "source": "stored universe daily closes and stored volatility-index history",
+        "index_symbol": index_symbol,
+        "volatility_index_close": latest_volatility,
+        "volatility_percentile": volatility_score,
+        "advancers": advancers if changes else None,
+        "decliners": decliners if changes else None,
+        "breadth_coverage": len(changes),
+        "universe_size": len(universe),
+        "fix_command": (
+            f'python -m niveshdristi data store-yahoo --universe {universe_name} --out "{store}"; '
+            f'python -m niveshdristi data store-yahoo --tickers "{index_symbol}" --out "{store}"'
+        ),
+    }
 
 
 def read_external_watchlist(store: Path | None = None) -> list[str]:

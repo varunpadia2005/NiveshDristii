@@ -126,6 +126,34 @@ the repository.
 }
 ```
 
+## Local lock and motion
+
+The web passcode is a convenience lock for this local app, not encryption.
+Anyone with file access to the user's data directory can reset it or read the
+local files. The API stays on localhost; the lock does not make LAN exposure
+safe. Passcode hashes and the separate session-signing secret are stored under
+`%LOCALAPPDATA%\NiveshDristi\user` (or `NDR_USER_DATA_DIR`). The login page
+states this limitation directly.
+
+Motion preference is local to the browser in `localStorage` key `nd-motion`.
+Full, Reduced, and Off are available; without a saved choice the OS reduced
+motion preference is used. Canvas effects stop on hidden tabs and pause or
+reduce under the motion preference and low-frame-rate guard. The lock screen's
+canvas is generated decoration and never represents market prices or holdings.
+
+Time Machine values current holdings against stored historical closes; they
+are a backcast, not actual historical portfolio returns. Goal bands use a fixed
+seed, the user's assumed return and monthly contribution, and measured stored
+portfolio volatility; they are simulations, not forecasts. The analytics
+treemap uses holding weight and stored-period change. Correlation links use
+stored daily returns and the selected threshold. Radar axes expose their
+formulas and sources. The mood indicator combines the configured universe's
+stored advancer share with the stored volatility-index historical percentile;
+it is not a prediction. Dividend dates are taken from stored events and the
+next-twelve-month income is a historical estimate, not a guaranteed payout.
+The rebalance playground is local UI state only: it creates no order and sends
+no write request.
+
 `asset_class_mapping.json`:
 
 ```json

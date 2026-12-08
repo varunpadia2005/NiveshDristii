@@ -109,7 +109,11 @@ def _checked_info(info):
 
 
 def read_fundamentals(symbol: str, store: Path) -> dict | None:
-    path = store / f'{validate_symbol(symbol)}_fundamentals.json'
+    from niveshdristi.markets.context import market_data_index_symbols, valid_market_symbol
+
+    is_index = symbol in market_data_index_symbols() and valid_market_symbol(symbol)
+    safe = symbol if is_index else validate_symbol(symbol)
+    path = store / f'{safe}_fundamentals.json'
     try:
         value = json.loads(path.read_text(encoding='utf-8'))
         return value if isinstance(value, dict) else None
@@ -130,7 +134,13 @@ def fetch_bulk(symbols: list[str], store: Path, *, period: str = '1y',
 
         def fetcher(symbol, span):
             return yf.Ticker(symbol)
-    safe_symbols = [validate_symbol(s) for s in symbols]
+    from niveshdristi.markets.context import market_data_index_symbols, valid_market_symbol
+
+    indices = set(market_data_index_symbols())
+    safe_symbols = [
+        s if s in indices and valid_market_symbol(s) else validate_symbol(s)
+        for s in symbols
+    ]
     selected = safe_symbols[:limit] if limit else safe_symbols
     report: FetchReport = {'ok': 0, 'failed': 0, 'skipped': 0,
                            'errors': [], 'source': SOURCE}
@@ -152,7 +162,8 @@ def fetch_bulk(symbols: list[str], store: Path, *, period: str = '1y',
             sleep(2)
         for attempt in range(3):
             try:
-                ticker = fetcher(f'{symbol}.NS', period)
+                provider = symbol if symbol in indices else f'{symbol}.NS'
+                ticker = fetcher(provider, period)
                 frame = _checked_history(
                     ticker.history(period=period, interval='1d', auto_adjust=False)
                 )
@@ -177,7 +188,7 @@ def fetch_bulk(symbols: list[str], store: Path, *, period: str = '1y',
                 details_tmp = details_path.with_suffix('.tmp')
                 tmp.write_text(json.dumps(values, indent=2) + '\n', encoding='utf-8')
                 details_tmp.write_text(json.dumps(details, indent=2) + '\n', encoding='utf-8')
-                _write_cache(store, symbol, bars, f'{symbol}.NS', fetched_at)
+                _write_cache(store, symbol, bars, provider, fetched_at)
                 os.replace(tmp, fundamentals_path)
                 os.replace(details_tmp, details_path)
                 report['ok'] += 1

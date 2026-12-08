@@ -195,4 +195,41 @@ not a verified real-time claim.
 - **node/npm missing:** install a suitable Node.js version and run `npm ci`
   under `web` before `start`.
 
+## Local app lock and motion
+
+The passcode protects the app on this device only; it is not an account or
+encryption. Anyone who can access the local user-data directory can remove the
+passcode files and reset the lock. To intentionally reset it, stop the web app,
+then run `python -m niveshdristi auth reset` in the project environment and
+type `RESET` at the prompt. Restart the app and set a new passcode. The files
+are stored under `%LOCALAPPDATA%\NiveshDristi\user` by default, or the path in
+`NDR_USER_DATA_DIR`.
+
+In Settings, choose Full, Reduced, or Off under Motion. With no saved browser
+choice, the OS `prefers-reduced-motion` setting supplies the initial choice.
+Reduced/Off suppress decorative motion; hidden tabs pause animation work.
+
+## Stored analytics refresh
+
+Portfolio Analytics, Time Machine, market mood, and the dividend calendar read
+only the external Explorer store. To refresh the configured universe and its
+stored ticker data, run the following from a network-enabled PowerShell. The
+volatility-index symbol is read from the selected market profile and stored
+separately:
+
+```powershell
+$env:NDR_EXPLORE_DIR = Join-Path $env:LOCALAPPDATA 'NiveshDristi\explore'
+python -m niveshdristi data store-yahoo --universe nifty50
+$index = python -c "from niveshdristi.markets.context import default_profile; print(default_profile().volatility_index_symbol)"
+python -m niveshdristi data store-yahoo --tickers $index --out "$env:NDR_EXPLORE_DIR"
+```
+
+Market mood remains unavailable unless the
+store has both that index history and the configured universe's daily changes.
+The mood value is `(advancers / stored universe members with a daily change ×
+100 + 100 − stored volatility-index historical percentile) / 2`, labelled
+“indicator, not a prediction.” The dividend heatmap shows stored event dates;
+its annual income estimate is historical and not guaranteed. The rebalance
+playground is a what-if and does not write or execute orders.
+
 Do not place API keys or tokens in the launcher, logs, repository or tests.

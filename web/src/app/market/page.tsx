@@ -67,6 +67,19 @@ function MarketInner() {
             <div className="text-sm text-[var(--text-muted)]">Fetched {market.fetched_at ?? "n/a"}</div>
           </div>
         </Card>
+        <Card title="Market mood" className="nd-span-12">
+          <div className="nd-mood-gauge" title={`${market.market_mood.formula}. Source: ${market.market_mood.source}`}>
+            <strong>{market.market_mood.value === null ? "n/a" : `${market.market_mood.value.toFixed(0)} / 100`}</strong>
+            <p>{market.market_mood.label} · {market.market_mood.status}</p>
+            {market.market_mood.value === null ? <p>n/a · {market.market_mood.fix_command}</p> : <>
+              <p>Stored index {market.market_mood.index_symbol}: {market.market_mood.volatility_index_close ?? "n/a"}
+                (historical percentile {market.market_mood.volatility_percentile?.toFixed(1) ?? "n/a"})</p>
+              <p>Universe breadth: {market.market_mood.advancers ?? "n/a"} advancing / {market.market_mood.decliners ?? "n/a"} declining
+                ({market.market_mood.breadth_coverage} of {market.market_mood.universe_size} stored members)</p>
+            </>}
+            <small>{market.market_mood.formula} · {market.market_mood.source}</small>
+          </div>
+        </Card>
       </section>
       {market.total === 0 ? <EmptyState title="Market universe is empty"
         detail="Fetch the configured universe to populate movers, activity and sector performance."

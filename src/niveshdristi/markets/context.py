@@ -100,7 +100,7 @@ def resolve_exchange_symbol(
 
 def valid_market_symbol(symbol: str, profile: MarketProfile | None = None) -> bool:
     selected = profile or default_profile()
-    if symbol in selected.index_symbols:
+    if symbol in market_data_index_symbols(selected):
         return True
     if not re.fullmatch(r"[A-Z0-9&-]{1,20}(?:\.[A-Z]{1,4})?", symbol):
         return False
@@ -110,3 +110,12 @@ def valid_market_symbol(symbol: str, profile: MarketProfile | None = None) -> bo
 
 def market_index_symbols(profile: MarketProfile | None = None) -> tuple[str, ...]:
     return (profile or default_profile()).index_symbols
+
+
+def market_data_index_symbols(profile: MarketProfile | None = None) -> tuple[str, ...]:
+    selected = profile or default_profile()
+    return tuple(
+        symbol
+        for symbol in dict.fromkeys((*selected.index_symbols, selected.volatility_index_symbol))
+        if symbol
+    )
