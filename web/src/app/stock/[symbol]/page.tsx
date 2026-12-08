@@ -107,7 +107,7 @@ export default function StockPage() {
                   currencyCode={labels?.currency_code ?? ""}
                   dark={dark}
                   storageKey={`stock-${symbol}`}
-                  ariaLabel={`Price chart for ${displayName(symbol, dd?.resolved_name)}`} />
+                  ariaLabel={`Stock chart ${symbol}`} />
               ) : (
                 <div className="text-sm" style={{ color: "var(--text-muted)" }}>
                   no stored price data for this symbol in this fund
