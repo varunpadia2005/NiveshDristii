@@ -54,6 +54,69 @@ export interface FundOverview {
 export interface NavPoint { session: string; equity: number }
 export interface NavSeries { series: NavPoint[] }
 
+export interface PersonalDashboard {
+  status: "ok" | "empty" | "not_found";
+  portfolios: string[];
+  portfolio: {
+    name: string | null; source_file: string | null; imported_at: string | null;
+    row_count: number; imported_seconds_ago: number | null;
+    updated_seconds_ago: number | null; freshness: string;
+  };
+  user: { display_name: string };
+  benchmark_symbol: string;
+  source: string;
+  fix_command: string;
+  kpis: {
+    total_value: number | null; holdings_value: number | null;
+    total_value_reason: string | null; today_change: number | null;
+    cost_return_pct: number | null; cash_balance: number | null;
+    projected_annual_income: number | null; average_yield_pct: number | null;
+    dividend_status: string;
+  };
+  health: {
+    score: number | null; label: string; formula: string | null;
+    volatility_annual_pct: number | null; sharpe: number | null;
+    sharpe_status?: string; beta: number | null; drawdown_pct: number | null;
+    status: string;
+  };
+  goals: Array<Record<string, unknown>>;
+  performance: {
+    daily: Array<{ date: string; value: number }>;
+    benchmark: Array<{ date: string; value: number }>;
+    label: string; reason?: string;
+    intraday_1d: { series: Array<{ timestamp: string; portfolio: number; benchmark: number }>;
+      label: string; reason?: string };
+  };
+  allocation: {
+    classes: Array<{ label: string; actual: number | null; target: number | null;
+      drift_pp: number | null; value: number | null }>;
+    target_source: string; drift_tolerance_pp: number | null;
+    largest_drift: Record<string, unknown> | null; unmapped: string[]; fix_command: string;
+  };
+  dividends: {
+    annual_estimate: number | null;
+    months: Array<{ month: number; estimate: number | null }>;
+    next_payouts: Array<{ symbol: string; date: string; source: string }>;
+    label: string; fix_command: string;
+  };
+  insights: Array<Record<string, unknown>>;
+  holdings: Array<{
+    symbol: string; name: string | null; quantity: number | null;
+    avg_cost: number | null; price: number | null; value: number | null;
+    gain: number | null; gain_pct: number | null; weight_pct: number | null;
+    daily_change: number | null; asset_class: string | null;
+    asset_class_reason: string | null; price_source: string;
+    freshness: string; manual_price_age_days: number | null;
+    as_of: string | null; dividend_12m: number | null; source: string;
+    fix_command?: string;
+  }>;
+}
+
+export function getPersonalDashboard(portfolio?: string, signal?: AbortSignal): Promise<PersonalDashboard> {
+  const query = portfolio ? `?${new URLSearchParams({ portfolio })}` : "";
+  return getJson(`portfolio/dashboard${query}`, signal);
+}
+
 export interface WatchRow {
   symbol: string; has_data: boolean;
   last_close: number | null; prev_close: number | null;

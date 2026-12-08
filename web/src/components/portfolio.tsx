@@ -88,6 +88,26 @@ export function PortfolioLine({ values, label, height = 150 }:
   </svg>;
 }
 
+export function PortfolioCompareChart({ portfolio, benchmark, label }:
+    { portfolio: Array<number | null>; benchmark: Array<number | null>;
+      label: string }) {
+  const finite = [...portfolio, ...benchmark].filter(
+    (value): value is number => value !== null && Number.isFinite(value),
+  );
+  if (finite.length < 2) return <div className="nd-state">{label}: not available</div>;
+  const low = Math.min(...finite);
+  const span = Math.max(...finite) - low || 1;
+  const points = (values: Array<number | null>) => values.flatMap((value, index) =>
+    value === null ? [] : [`${4 + index / Math.max(values.length - 1, 1) * 92},${138 - (value - low) / span * 126}`],
+  ).join(" ");
+  return <svg viewBox="0 0 100 150" role="img" aria-label={label} className="nd-compare-chart">
+    <polyline points={points(benchmark)} fill="none" stroke="var(--accent-purple)"
+      strokeWidth="2" strokeDasharray="4 2" vectorEffect="non-scaling-stroke" />
+    <polyline points={points(portfolio)} fill="none" stroke="var(--accent)"
+      strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
 export function Drawer({ title, open, onClose, children }:
     { title: string; open: boolean; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
