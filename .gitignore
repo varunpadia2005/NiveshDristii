@@ -26,6 +26,8 @@ Thumbs.db
 cache/
 *.parquet
 *.duckdb
+user_data/
+personal_data/
 
 # Logs
 *.log
