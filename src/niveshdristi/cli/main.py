@@ -1791,6 +1791,24 @@ def models_list(ctx: typer.Context):
 app.add_typer(portfolio_app, name="portfolio")
 app.command("doctor")(doctor)
 
+auth_app = typer.Typer(help="Local app lock commands")
+
+
+@auth_app.command("reset")
+def auth_reset() -> None:
+    """Remove this device's local passcode and session files."""
+    from niveshdristi.services.personal_holdings import user_data_dir
+
+    if typer.prompt("Type RESET to remove the local passcode and session") != "RESET":
+        raise typer.Abort()
+    root = user_data_dir()
+    for filename in ("auth.json", "session.secret", "auth-lockout.json"):
+        (root / filename).unlink(missing_ok=True)
+    typer.echo("Local passcode and session files removed.")
+
+
+app.add_typer(auth_app, name="auth")
+
 
 # ============================================================
 # Entry point
