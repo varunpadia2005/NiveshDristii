@@ -163,3 +163,81 @@ def build_goal_fan_chart(
         ),
         "source": "local goals.json assumptions and stored portfolio daily history",
     }
+
+
+def build_portfolio_radar(
+    holdings: list[dict[str, Any]],
+    diversification_score: float | None,
+    annual_volatility_pct: float | None,
+) -> dict[str, Any]:
+    """Return explicit 0–100 display axes; missing inputs remain null."""
+    valued = [row for row in holdings if isinstance(row.get("quantity"), (int, float))]
+    valuations = [
+        100 / (1 + float(row[key]))
+        for row in valued
+        for key in ("trailingPE", "priceToBook")
+        if isinstance(row.get(key), (int, float))
+        and not isinstance(row.get(key), bool)
+        and math.isfinite(float(row[key]))
+        and float(row[key]) > 0
+    ]
+    momentum = [
+        float(row["momentum_pct"])
+        for row in valued
+        if isinstance(row.get("momentum_pct"), (int, float))
+        and not isinstance(row.get("momentum_pct"), bool)
+        and math.isfinite(float(row["momentum_pct"]))
+    ]
+    weights = [
+        float(row["weight_pct"])
+        for row in valued
+        if isinstance(row.get("weight_pct"), (int, float))
+        and math.isfinite(float(row["weight_pct"]))
+    ]
+    valid_volatility = (
+        annual_volatility_pct
+        if isinstance(annual_volatility_pct, (int, float))
+        and math.isfinite(float(annual_volatility_pct))
+        and annual_volatility_pct >= 0
+        else None
+    )
+    axes = [
+        {
+            "label": "Diversification",
+            "value": diversification_score,
+            "formula": "100 × (1 − Σ(weight_fraction²)); clipped to 0–100",
+            "source": "stored position weights",
+        },
+        {
+            "label": "Volatility control",
+            "value": max(0.0, 100 - min(100.0, float(valid_volatility)))
+            if valid_volatility is not None
+            else None,
+            "formula": "100 − min(100, annual historical volatility percent)",
+            "source": "stored portfolio daily history",
+        },
+        {
+            "label": "Valuation proxy",
+            "value": sum(valuations) / len(valuations) if valuations else None,
+            "formula": "mean(100 ÷ (1 + positive stored P/E or P/B))",
+            "source": "stored company fundamentals; unverified",
+        },
+        {
+            "label": "Momentum",
+            "value": max(0.0, min(100.0, 50 + sum(momentum) / len(momentum) / 2))
+            if momentum
+            else None,
+            "formula": "clip(50 + mean stored-period return percent ÷ 2, 0–100)",
+            "source": "stored daily closes; period varies by available history",
+        },
+        {
+            "label": "Lower concentration",
+            "value": max(0.0, 100 - max(weights)) if weights else None,
+            "formula": "100 − largest holding weight percent",
+            "source": "stored position weights",
+        },
+    ]
+    return {
+        "status": "ok" if any(axis["value"] is not None for axis in axes) else "INSUFFICIENT DATA",
+        "axes": axes,
+    }

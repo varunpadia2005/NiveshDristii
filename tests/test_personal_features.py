@@ -2,7 +2,11 @@ from datetime import date
 
 import pytest
 
-from niveshdristi.services.personal_features import build_goal_fan_chart, build_time_machine
+from niveshdristi.services.personal_features import (
+    build_goal_fan_chart,
+    build_portfolio_radar,
+    build_time_machine,
+)
 
 
 def test_time_machine_uses_current_quantity_and_stored_closes() -> None:
@@ -70,3 +74,33 @@ def test_goal_fan_is_fixed_seed_and_requires_volatility() -> None:
     assert all(point["p10"] <= point["p50"] <= point["p90"] for point in one["series"])
     assert missing["status"] == "INSUFFICIENT DATA"
     assert missing["series"] == []
+
+
+def test_portfolio_radar_axes_use_named_formulas() -> None:
+    result = build_portfolio_radar(
+        [
+            {"quantity": 1, "weight_pct": 75, "momentum_pct": 20,
+             "trailingPE": 9, "priceToBook": 3},
+            {"quantity": 1, "weight_pct": 25, "momentum_pct": 0},
+        ],
+        50,
+        30,
+    )
+    values = {axis["label"]: axis["value"] for axis in result["axes"]}
+
+    assert result["status"] == "ok"
+    assert values == {
+        "Diversification": 50,
+        "Volatility control": 70,
+        "Valuation proxy": 17.5,
+        "Momentum": 55,
+        "Lower concentration": 25,
+    }
+    assert all(axis["formula"] for axis in result["axes"])
+
+
+def test_portfolio_radar_leaves_missing_metrics_null() -> None:
+    result = build_portfolio_radar([{"quantity": 1}], None, None)
+
+    assert result["status"] == "INSUFFICIENT DATA"
+    assert all(axis["value"] is None for axis in result["axes"])

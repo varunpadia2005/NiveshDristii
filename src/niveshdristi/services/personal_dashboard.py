@@ -56,13 +56,13 @@ def _history(stock: dict[str, Any] | None) -> list[dict[str, Any]]:
 
 def _dividends(
     stock: dict[str, Any] | None, quantity: float, today: date
-) -> tuple[float | None, dict[int, float], str | None]:
+) -> tuple[float | None, dict[int, float], str | None, list[dict[str, Any]]]:
     if not stock:
-        return None, {}, None
+        return None, {}, None, []
     events = (stock.get("details") or {}).get("events") or {}
     columns, rows, stamps = events.get("columns"), events.get("data"), events.get("index")
     if not isinstance(columns, list) or not isinstance(rows, list) or not isinstance(stamps, list):
-        return None, {}, None
+        return None, {}, None, []
     index = next(
         (
             i
@@ -72,10 +72,11 @@ def _dividends(
         None,
     )
     if index is None:
-        return None, {}, None
+        return None, {}, None, []
     annual = 0.0
     monthly: dict[int, float] = {}
     next_date: date | None = None
+    daily: list[dict[str, Any]] = []
     cutoff = today - timedelta(days=365)
     for stamp, row in zip(stamps, rows, strict=False):
         if not isinstance(row, list) or index >= len(row):
@@ -87,9 +88,15 @@ def _dividends(
         if cutoff <= event_date <= today:
             annual += amount * quantity
             monthly[event_date.month] = monthly.get(event_date.month, 0.0) + amount * quantity
+            daily.append({"date": event_date.isoformat(), "amount": amount * quantity})
         elif event_date > today and (next_date is None or event_date < next_date):
             next_date = event_date
-    return (annual if annual else None, monthly, next_date.isoformat() if next_date else None)
+    return (
+        annual if annual else None,
+        monthly,
+        next_date.isoformat() if next_date else None,
+        daily,
+    )
 
 
 def _return_map(rows: list[dict[str, Any]]) -> dict[str, float]:
@@ -396,6 +403,7 @@ def build_dashboard(
     dividends_total = 0.0
     dividend_known = False
     dividend_months: dict[int, float] = {}
+    dividend_days: dict[str, float] = {}
     next_payouts: list[dict[str, Any]] = []
     for holding in holdings:
         symbol = str(holding.get("symbol", ""))
@@ -448,7 +456,7 @@ def build_dashboard(
             else None
         )
         asset_class, class_reason = _classify(symbol, facts, details, class_mapping, policy)
-        dividend, month_values, next_date = _dividends(stock, quantity, today)
+        dividend, month_values, next_date, day_values = _dividends(stock, quantity, today)
         if dividend is not None:
             dividend_known = True
             dividends_total += dividend
@@ -458,6 +466,9 @@ def build_dashboard(
             next_payouts.append(
                 {"symbol": symbol, "date": next_date, "source": "stored corporate-action date"}
             )
+        for item in day_values:
+            day = str(item["date"])
+            dividend_days[day] = dividend_days.get(day, 0.0) + float(item["amount"])
         row = {
             "symbol": symbol,
             "name": profile.get("longName"),
@@ -475,6 +486,13 @@ def build_dashboard(
             "asset_class": asset_class,
             "asset_class_reason": class_reason,
             "sector": profile.get("sector"),
+            "trailingPE": _number(facts.get("trailingPE")),
+            "priceToBook": _number(facts.get("priceToBook")),
+            "momentum_pct": (
+                (float(bars[-1]["close"]) / float(bars[0]["close"]) - 1) * 100
+                if len(bars) > 1 and (_number(bars[0].get("close")) or 0) > 0
+                else None
+            ),
             "price_source": price_source,
             "freshness": freshness,
             "manual_price_age_days": manual_age,
@@ -758,6 +776,19 @@ def build_dashboard(
                         "action": "View plan",
                     }
                 )
+    sector_rows = []
+    for sector, actual in sorted(sector_allocations.items()):
+        target_weight = (
+            _number(sector_targets.get(sector))
+            if isinstance(sector_targets, dict)
+            else None
+        )
+        sector_rows.append({
+            "label": sector,
+            "actual": actual,
+            "target": target_weight,
+            "drift_pp": actual - target_weight if target_weight is not None else None,
+        })
     idle_threshold = _number(policy.get("idle_cash_threshold_pct"))
     cash_row = next((row for row in rows if row.get("asset_class") == "Cash"), None)
     if (
@@ -836,6 +867,28 @@ def build_dashboard(
             else None
         )
         rebalance_rows.append({**row, "value_delta": delta})
+    from niveshdristi.services.personal_features import build_portfolio_radar
+
+    visual_holdings = [row for row in rows if row.get("quantity") is not None]
+    visuals = {
+        "treemap": [
+            {
+                "symbol": row["symbol"],
+                "sector": row.get("sector") or "Unmapped",
+                "weight_pct": row.get("weight_pct"),
+                "period_change_pct": row.get("momentum_pct"),
+            }
+            for row in visual_holdings
+            if isinstance(row.get("weight_pct"), (int, float))
+        ],
+        "correlation_pairs": analysis.get("correlation_pairs", []),
+        "radar": build_portfolio_radar(
+            visual_holdings,
+            _number(analysis.get("diversification_score")),
+            _number(risk.get("volatility_annual_pct")),
+        ),
+        "source": "local holdings, stored daily closes, and stored company fundamentals",
+    }
     return {
         "status": "ok" if selected else "empty",
         "portfolios": names,
@@ -918,6 +971,7 @@ def build_dashboard(
         "performance": series,
         "allocation": {
             "classes": class_rows,
+            "sectors": sector_rows,
             "target_source": "local analysis_policy.json; user assumptions",
             "drift_tolerance_pp": _number(policy.get("asset_class_drift_tolerance_pct")),
             "largest_drift": largest_drift,
@@ -938,6 +992,8 @@ def build_dashboard(
                 for month in range(1, 13)
             ],
             "next_payouts": next_payouts,
+            "daily_history": [{"date": day, "amount": amount}
+                              for day, amount in sorted(dividend_days.items())],
             "label": "estimate from last 12 months, not guaranteed"
             if dividend_known
             else "n/a: stored dividend history unavailable",
@@ -961,7 +1017,9 @@ def build_dashboard(
             "actions": analysis.get("actions", []),
             "triggers": analysis.get("triggers", []),
             "swap_candidates": analysis.get("swap_candidates", []),
+            "correlation_pairs": analysis.get("correlation_pairs", []),
         },
+        "visuals": visuals,
         "rebalance": {
             "class_rows": rebalance_rows,
             "status": "what-if only; no execution",

@@ -110,12 +110,14 @@ export interface PersonalDashboard {
   allocation: {
     classes: Array<{ label: string; actual: number | null; target: number | null;
       drift_pp: number | null; value: number | null }>;
+    sectors: Array<{ label: string; actual: number | null; target: number | null; drift_pp: number | null }>;
     target_source: string; drift_tolerance_pp: number | null;
     largest_drift: Record<string, unknown> | null; unmapped: string[]; fix_command: string;
   };
   dividends: {
     annual_estimate: number | null;
     months: Array<{ month: number; estimate: number | null }>;
+    daily_history: Array<{ date: string; amount: number }>;
     next_payouts: Array<{ symbol: string; date: string; source: string }>;
     label: string; fix_command: string;
   };
@@ -129,6 +131,13 @@ export interface PersonalDashboard {
     actions: Array<Record<string, unknown>>;
     triggers: Array<Record<string, unknown>>;
     swap_candidates: Array<Record<string, unknown>>;
+    correlation_pairs: Array<{ left: string; right: string; correlation: number; alert: boolean }>;
+  };
+  visuals: {
+    treemap: Array<{ symbol: string; sector: string; weight_pct: number; period_change_pct: number | null }>;
+    correlation_pairs: Array<{ left: string; right: string; correlation: number; alert: boolean }>;
+    radar: { status: string; axes: Array<{ label: string; value: number | null; formula: string; source: string }> };
+    source: string;
   };
   holdings: Array<{
     symbol: string; name: string | null; quantity: number | null;
@@ -136,6 +145,8 @@ export interface PersonalDashboard {
     sparkline: number[];
     gain: number | null; gain_pct: number | null; weight_pct: number | null;
     daily_change: number | null; asset_class: string | null;
+    sector: string | null; trailingPE: number | null; priceToBook: number | null;
+    momentum_pct: number | null;
     asset_class_reason: string | null; price_source: string;
     freshness: string; manual_price_age_days: number | null;
     as_of: string | null; dividend_12m: number | null; source: string;
@@ -329,6 +340,12 @@ export interface ExternalMarket {
   most_active: ScreenerRow[]; fifty_two_week_highs: ScreenerRow[];
   fifty_two_week_lows: ScreenerRow[];
   sector_performance: Record<string, number>;
+  market_mood: {
+    value: number | null; status: string; label: string; formula: string; source: string;
+    index_symbol: string | null; volatility_index_close: number | null;
+    volatility_percentile: number | null; advancers: number | null; decliners: number | null;
+    breadth_coverage: number; universe_size: number; fix_command: string;
+  };
   with_data: number; total: number; source: string; fetched_at: string | null;
 }
 export function getExternalMarket(): Promise<ExternalMarket> {
