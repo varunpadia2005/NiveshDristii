@@ -65,7 +65,7 @@ export default function SettingsPage() {
             <p>Long-term tax rate: <strong>{formatNumber(personal.settings.ltcg_tax_rate_pct)}%</strong> · short-term: <strong>{formatNumber(personal.settings.short_term_tax_rate_pct)}%</strong></p>
             <p>Holding-period threshold: <strong>{formatNumber(personal.settings.ltcg_holding_days)} days</strong></p>
             <p>Asset-class targets: <code>{JSON.stringify(personal.settings.asset_class_targets)}</code></p>
-            <p>Local files (under %LOCALAPPDATA%\NiveshDristi\user): <code>{personal.settings.analysis_policy_file}</code>, <code>{personal.settings.manual_prices_file}</code>, <code>{personal.settings.goals_file}</code>, <code>{personal.settings.asset_class_mapping_file}</code></p>
+            <p>Local files (under %LOCALAPPDATA%\NiveshDristi\user): <code>{personal.settings.settings_file}</code>, <code>{personal.settings.analysis_policy_file}</code>, <code>{personal.settings.manual_prices_file}</code>, <code>{personal.settings.goals_file}</code>, <code>{personal.settings.asset_class_mapping_file}</code></p>
             <p>Values can be edited locally in these files; the dashboard API has no write method.</p>
           </div>}
       </Card>
