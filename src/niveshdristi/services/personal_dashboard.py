@@ -630,6 +630,7 @@ def build_dashboard(
                     "linked_value": linked_value,
                     "progress_pct": progress * 100 if progress is not None else None,
                     "assumed_return_annual_pct": rate,
+                    "monthly_contribution": contribution,
                     "projected_value": projected,
                     "status": (
                         "on track by stated assumption"
@@ -646,6 +647,21 @@ def build_dashboard(
                     ),
                 }
             )
+    from niveshdristi.services.personal_features import (
+        build_goal_fan_chart,
+        build_time_machine,
+    )
+
+    for goal in goals:
+        goal["fan_chart"] = build_goal_fan_chart(
+            goal, risk.get("volatility_annual_pct"), as_of=today
+        )
+    time_machine = build_time_machine(
+        prices_by_symbol,
+        quantities,
+        {symbol: facts.get("sector") for symbol, facts in market.items()},
+        cash,
+    )
     tax_rows = []
     short_rate = _number(policy.get("short_term_tax_rate_pct"))
     long_rate = _number(policy.get("ltcg_tax_rate_pct"))
@@ -898,6 +914,7 @@ def build_dashboard(
             "status": risk.get("status"),
         },
         "goals": goals,
+        "time_machine": time_machine,
         "performance": series,
         "allocation": {
             "classes": class_rows,
