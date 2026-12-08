@@ -1,6 +1,6 @@
 """P20-WEB S1: read-only JSON API for the Next.js frontend.
 
-Standard library only (R4): http.server, GET only, loopback only.
+Standard library only (R4): http.server, GET only, loopback by default.
 - CORS: Access-Control-Allow-Origin allows ONLY the localhost:3000
   origins of the web app; every other Origin gets no CORS header.
 - Fund ids are validated against the fund base directory (no traversal).
@@ -10,12 +10,13 @@ Standard library only (R4): http.server, GET only, loopback only.
 
 Entry point:
     python -m niveshdristi.webapi --fund-base <dir> [--port 8000]
-(--port 0.0.0.0 binding is refused; loopback only.)
+    --host <private-LAN-IPv4> explicitly enables trusted-home-LAN use.
 """
 
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -70,6 +71,8 @@ _KNOWN_ENDPOINTS = frozenset({
     "funds", "overview", "nav", "watchlist", "signals", "market",
     "holdings", "orders", "paper", "deepdive", "backtest", "settings",
     "names", "names-status", "explore", "explore-limits", "quotes",
+    "live/quotes", "external-stock", "screener", "external-market",
+    "external-watchlist", "health", "intraday",
 })
 
 
@@ -92,6 +95,72 @@ def call_service(name: str, base: str, fund: str | None,
     query_all = parse_qs(urlparse(query).query)
     if name == "funds":
         return {"funds": list_funds(base)}
+    if name == "health":
+        from niveshdristi.services.external_store import read_health_status
+
+        return read_health_status(base)
+    if name == "intraday":
+        from niveshdristi.explore.live import live_quotes
+
+        sym = (query_all.get("symbol") or [""])[0]
+        range_name = (query_all.get("range") or [""])[0]
+        try:
+            return live_quotes.get_intraday(sym, range_name)
+        except ValueError as exc:
+            raise ApiError(400, str(exc), "pass symbol and range 1D, 1W or 1M") from exc
+    if name == "live/quotes":
+        from niveshdristi.explore.live import live_quotes
+
+        raw = (query_all.get("symbols") or [""])[0]
+        try:
+            return live_quotes.get([part for part in raw.split(",") if part])
+        except ValueError as exc:
+            raise ApiError(400, str(exc), "pass up to 25 valid symbols") from exc
+    if name == "external-stock":
+        from niveshdristi.services.external_store import read_external_stock
+
+        sym = (query_all.get("symbol") or [""])[0]
+        result = read_external_stock(sym)
+        if result is None:
+            raise ApiError(404, "external stock data not available",
+                           "run nd data store-yahoo for this ticker")
+        return result
+    if name == "screener":
+        from niveshdristi.services.external_store import screen_stocks
+
+        allowed = {"price", "volume", "trailingPE", "priceToBook", "marketCap",
+                   "dividendYield", "returnOnEquity", "debtToEquity",
+                   "fifty_two_week_position", "return_1m", "return_6m", "return_1y"}
+        filters: dict = {}
+        for name_part, values in query_all.items():
+            if name_part.endswith(("_min", "_max")):
+                field = name_part.rsplit("_", 1)[0]
+                if field in allowed:
+                    try:
+                        filters[name_part] = float(values[0])
+                    except ValueError as exc:
+                        raise ApiError(400, "invalid numeric filter",
+                                       "provide a number") from exc
+        for field in ("sector", "market_cap_bucket"):
+            if query_all.get(field):
+                filters[field] = query_all[field][0]
+        try:
+            large = float(query_all["large_min"][0]) if "large_min" in query_all else None
+            mid = float(query_all["mid_min"][0]) if "mid_min" in query_all else None
+        except ValueError as exc:
+            raise ApiError(400, "invalid bucket threshold", "provide a number") from exc
+        return screen_stocks(filters=filters,
+                             sort_by=(query_all.get("sort") or ["symbol"])[0],
+                             descending=(query_all.get("desc") or ["0"])[0] == "1",
+                             large_min=large, mid_min=mid)
+    if name == "external-market":
+        from niveshdristi.services.external_store import external_market_overview
+
+        return external_market_overview()
+    if name == "external-watchlist":
+        from niveshdristi.services.external_store import read_external_watchlist
+
+        return {"symbols": read_external_watchlist()}
     if name == "explore":
         from niveshdristi.explore.service import (
             ExploreError as _EE,
@@ -238,8 +307,11 @@ class Handler(BaseHTTPRequestHandler):
                 {"error": exc.error, "hint": exc.hint}).encode("utf-8"),
                 origin)
         except Exception as exc:  # noqa: BLE001 - typed JSON error out
+            from niveshdristi.quotes.redaction import Redactor
+
+            safe_message = Redactor.from_environment().redact_text(str(exc))
             self._respond(500, json.dumps(
-                {"error": f"{type(exc).__name__}: {exc}",
+                {"error": f"{type(exc).__name__}: {safe_message}",
                  "hint": "see the server log"}).encode("utf-8"), origin)
 
     def _respond(self, status: int, body: bytes, origin: str) -> None:
@@ -271,24 +343,39 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[webapi] {self.address_string()} {format % args}")
 
 
-def build_server(fund_base: str, port: int) -> ThreadingHTTPServer:
-    """Bind 127.0.0.1 ONLY; refuses any other host."""
+def build_server(fund_base: str, port: int,
+                 host: str = "127.0.0.1") -> ThreadingHTTPServer:
+    """Bind loopback by default; an explicit private IPv4 enables LAN use."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError as exc:
+        raise ValueError("--host must be a numeric IPv4 address") from exc
+    if not isinstance(address, ipaddress.IPv4Address) or not (
+        address.is_loopback or (address.is_private and not address.is_link_local
+                                and not address.is_unspecified and not address.is_reserved)
+    ):
+        raise ValueError("--host must be loopback or a private LAN IPv4 address")
     handler = type("BoundHandler", (Handler,), {"fund_base": fund_base})
-    return ThreadingHTTPServer(("127.0.0.1", port), handler)
+    return ThreadingHTTPServer((host, port), handler)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="NiveshDristi read-only JSON API (loopback only)")
+        description="NiveshDristi read-only JSON API (loopback by default)")
     parser.add_argument("--fund-base", required=True)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="127.0.0.1 by default; private IPv4 for explicit LAN use")
     args = parser.parse_args()
     if args.port < 0:
         raise SystemExit("--port must be >= 0")
-    server = build_server(args.fund_base, args.port)
+    server = build_server(args.fund_base, args.port, args.host)
     host, bound_port = server.server_address[:2]
     if host != "127.0.0.1":
-        raise SystemExit("refusing to bind anything but 127.0.0.1")
+        print("[webapi] LAN mode: no login; use only on a trusted home network")
+    from niveshdristi.explore.live import live_quotes
+
+    live_quotes.start()
     print(f"[webapi] serving GET-only JSON API on http://{host}:{bound_port} "
           f"(fund base: {args.fund_base})")
     try:
