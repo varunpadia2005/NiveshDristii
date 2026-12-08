@@ -8,12 +8,20 @@ export function usePersonalDashboard(customShockPct?: number) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [portfolio, setPortfolio] = useState("");
   const retry = useCallback(() => setReload((value) => value + 1), []);
+  useEffect(() => {
+    setPortfolio(localStorage.getItem("nd-personal-portfolio") ?? "");
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    getPersonalDashboard(undefined, controller.signal, customShockPct).then((result) => {
+    getPersonalDashboard(portfolio || undefined, controller.signal, customShockPct).then((result) => {
       setData(result);
+      if (!portfolio && result.portfolio.name) {
+        setPortfolio(result.portfolio.name);
+        localStorage.setItem("nd-personal-portfolio", result.portfolio.name);
+      }
       setError("");
     }).catch((cause: unknown) => {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -23,6 +31,6 @@ export function usePersonalDashboard(customShockPct?: number) {
         : cause instanceof Error ? cause.message : String(cause));
     }).finally(() => setLoading(false));
     return () => controller.abort();
-  }, [reload, customShockPct]);
-  return { data, error, loading, retry };
+  }, [reload, customShockPct, portfolio]);
+  return { data, error, loading, retry, portfolio, setPortfolio };
 }

@@ -5,9 +5,11 @@ import { getNamesStatus, getOverview, type FundOverview } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
+import { formatMoney, formatNumber } from "@/lib/format";
 
 const GUIDE = [
-  ["Dashboard", "Recorded fund value, positions, status and activity"],
+  ["Dashboard", "Private imported holdings, stored prices, local goals and rule-based status"],
   ["Market", "Stored market movers, index quotes and sector returns"],
   ["Screener", "Filter the stored universe; missing fields remain n/a"],
   ["Explorer", "Company search, third-party daily history and fundamentals"],
@@ -18,6 +20,8 @@ const GUIDE = [
 type NamesStatus = Awaited<ReturnType<typeof getNamesStatus>>;
 
 export default function SettingsPage() {
+  const { data: personal, error: personalError, loading: personalLoading,
+    retry: retryPersonal } = usePersonalDashboard();
   const { fund } = useFundCtx();
   const [overview, setOverview] = useState<FundOverview | null>(null);
   const [overviewError, setOverviewError] = useState("");
@@ -49,7 +53,21 @@ export default function SettingsPage() {
     <div className="nd-page-grid">
       <Card title="Data rules" className="nd-span-6">
         <p>Fund numbers come from the selected ledger and stored snapshot frames. External Explorer data is separate and never changes fund calculations.</p>
-        <p className="mb-0">The HTTP API is read-only. Personal holdings stay in the local Streamlit app and are not exposed through the web API.</p>
+        <p className="mb-0">The dashboard endpoint is GET-only, answers only on loopback with Host and Origin checks, and reads local user files. LAN mode returns 404.</p>
+      </Card>
+      <Card title="Personal portfolio settings · read only" className="nd-span-6">
+        {personalError ? <ErrorState message={personalError} onRetry={retryPersonal} /> :
+          personalLoading || !personal ? <Skeleton rows={5} /> : <div className="grid gap-2 text-sm">
+            <p>Display name: <strong>{personal.user.display_name}</strong></p>
+            <p>Benchmark: <strong>{personal.settings.benchmark_symbol}</strong></p>
+            <p>Risk-free rate: <strong>{formatNumber(personal.settings.risk_free_rate_annual_pct)}% annual</strong></p>
+            <p>Cash balance: <strong>{formatMoney(personal.settings.cash_balance)}</strong></p>
+            <p>Long-term tax rate: <strong>{formatNumber(personal.settings.ltcg_tax_rate_pct)}%</strong> · short-term: <strong>{formatNumber(personal.settings.short_term_tax_rate_pct)}%</strong></p>
+            <p>Holding-period threshold: <strong>{formatNumber(personal.settings.ltcg_holding_days)} days</strong></p>
+            <p>Asset-class targets: <code>{JSON.stringify(personal.settings.asset_class_targets)}</code></p>
+            <p>Local files (under %LOCALAPPDATA%\NiveshDristi\user): <code>{personal.settings.analysis_policy_file}</code>, <code>{personal.settings.manual_prices_file}</code>, <code>{personal.settings.goals_file}</code>, <code>{personal.settings.asset_class_mapping_file}</code></p>
+            <p>Values can be edited locally in these files; the dashboard API has no write method.</p>
+          </div>}
       </Card>
       <Card title="Company-name provenance" className="nd-span-6">
         {namesError ? <ErrorState message={`Name status unavailable: ${namesError}`}

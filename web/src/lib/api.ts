@@ -63,6 +63,15 @@ export interface PersonalDashboard {
     updated_seconds_ago: number | null; freshness: string;
   };
   user: { display_name: string };
+  settings: {
+    cash_balance: number | null; benchmark_symbol: string;
+    risk_free_rate_annual_pct: number | null; ltcg_holding_days: number;
+    ltcg_tax_rate_pct: number | null; short_term_tax_rate_pct: number | null;
+    asset_class_targets: Record<string, unknown>;
+    asset_class_drift_tolerance_pct: number | null;
+    manual_prices_file: string; analysis_policy_file: string; goals_file: string;
+    asset_class_mapping_file: string;
+  };
   benchmark_symbol: string;
   source: string;
   fix_command: string;

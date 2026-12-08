@@ -13,6 +13,7 @@ import { ApiError, getHealth, getOverview, searchNames,
 import { useFundCtx } from "@/app/providers";
 import { Badge, ErrorState } from "@/components/ui";
 import { Drawer } from "@/components/portfolio";
+import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -121,6 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { fund } = useFundCtx();
   const { error } = useOverview(fund);
+  const { data: personal } = usePersonalDashboard();
   const paperMode = PAPER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   const portfolioMode = PORTFOLIO_PATHS.includes(pathname);
   const marketMode = MARKET_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -146,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
   const notificationProblem = !health || health.feed.state !== "running recently" ||
-    Boolean(health.feed.last_error);
+    Boolean(health.feed.last_error) || Boolean(personal?.insights.length);
   return <div className="min-h-screen">
     <header className="nd-topbar">
       <Link className="flex shrink-0 items-center gap-2 text-inherit no-underline" href="/">
@@ -166,14 +168,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>}
       </div>
       <button type="button" className="nd-import-status" onClick={() => setImportOpen(true)}>
-        <Badge tone="warning">LOCAL</Badge><span>Import status · details unavailable</span>
+        <Badge tone={personal?.portfolio.freshness === "LIVE" ? "positive" : "warning"}>
+          {personal?.portfolio.freshness ?? "LOCAL"}</Badge>
+        <span>{personal?.portfolio.name
+          ? `${personal.portfolio.name} · ${personal.portfolio.source_file ?? "file unavailable"} · ${personal.portfolio.row_count} rows · ${personal.portfolio.updated_seconds_ago === null ? "age unavailable" : `updated ${personal.portfolio.updated_seconds_ago}s ago`}`
+          : "No import status available"}</span>
       </button>
       <button type="button" className="nd-button relative" aria-label="Notifications"
         onClick={() => setNotificationsOpen(true)}>
         <Bell size={17} aria-hidden="true" />{notificationProblem && <span className="nd-notification-dot absolute right-2 top-2" />}
       </button>
-      <span className="hidden xl:inline text-sm">Investor</span>
-      <span className="grid size-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]" aria-label="Investor avatar">I</span>
+      <span className="hidden xl:inline text-sm">{personal?.user.display_name ?? "Investor"}</span>
+      <span className="grid size-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]" aria-label={`${personal?.user.display_name ?? "Investor"} avatar`}>
+        {(personal?.user.display_name ?? "Investor").slice(0, 1).toUpperCase()}</span>
       <DataStatus health={health} />
       {health?.market_state && <span className="hidden 2xl:inline-flex">
         <Badge tone={health.market_state === "Market closed" ? "neutral" : "positive"}>
@@ -222,8 +229,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a className="nd-primary-button inline-block no-underline" href="http://127.0.0.1:8501" target="_blank" rel="noreferrer">Open Streamlit importer</a>
     </Drawer>
     <Drawer title="Notifications" open={notificationsOpen} onClose={() => setNotificationsOpen(false)}>
-      {notificationProblem ? <ErrorState message={health?.feed.last_error ?? "Feed status unavailable or stale."} /> :
-        <p>No feed status issues reported. User-trigger notifications are unavailable until local portfolio data loads.</p>}
+      {notificationProblem && <ErrorState message={health?.feed.last_error ?? "Feed status unavailable, stale, or has rule-based items to review."} />}
+      {personal?.insights.length ? <div className="grid gap-3">{personal.insights.map((item, index) =>
+        <article key={`${String(item.rule_id)}-${index}`} className="nd-insight-card">
+          <strong>{String(item.title ?? "Portfolio review")}</strong>
+          <p>{String(item.reason ?? "Rule details unavailable")}</p>
+          <small>{String(item.rule_id ?? "rule id unavailable")}</small>
+        </article>)}
+      </div> : <p>No crossed user triggers or stored event dates.</p>}
       <p className="text-sm text-[var(--text-muted)]">No external service or language model is used for portfolio insights.</p>
     </Drawer>
   </div>;

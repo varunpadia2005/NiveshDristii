@@ -33,7 +33,10 @@ export default function DashboardPage() {
     setBusy(true);
     getPersonalDashboard(portfolio || undefined, controller.signal).then((result) => {
       setData(result);
-      if (!portfolio && result.portfolio.name) setSelected(result.portfolio.name);
+      if (!portfolio && result.portfolio.name) {
+        setSelected(result.portfolio.name);
+        localStorage.setItem("nd-personal-portfolio", result.portfolio.name);
+      }
       setError("");
     }).catch((cause: unknown) => {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -74,7 +77,10 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-center gap-2">
         {data?.portfolios.length ? <label className="text-sm">Portfolio{" "}
           <select className="nd-button ml-2" value={selected || data.portfolio.name || ""}
-            onChange={(event) => { setSelected(event.target.value); }}>
+            onChange={(event) => {
+              setSelected(event.target.value);
+              localStorage.setItem("nd-personal-portfolio", event.target.value);
+            }}>
             {data.portfolios.map((name) => <option key={name}>{name}</option>)}
           </select>
         </label> : null}

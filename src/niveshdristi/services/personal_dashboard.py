@@ -833,6 +833,22 @@ def build_dashboard(
             "feed_state": feed.get("state"),
         },
         "user": {"display_name": display_name},
+        "settings": {
+            "cash_balance": cash,
+            "benchmark_symbol": profile_symbols,
+            "risk_free_rate_annual_pct": _number(policy.get("risk_free_rate_annual_pct")),
+            "ltcg_holding_days": holding_period,
+            "ltcg_tax_rate_pct": long_rate,
+            "short_term_tax_rate_pct": short_rate,
+            "asset_class_targets": class_targets,
+            "asset_class_drift_tolerance_pct": _number(
+                policy.get("asset_class_drift_tolerance_pct")
+            ),
+            "manual_prices_file": "manual_prices.json",
+            "analysis_policy_file": "analysis_policy.json",
+            "goals_file": "goals.json",
+            "asset_class_mapping_file": "asset_class_mapping.json",
+        },
         "market_labels": market_labels(),
         "benchmark_symbol": profile_symbols,
         "source": SOURCE,
