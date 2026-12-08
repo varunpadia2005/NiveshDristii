@@ -28,6 +28,13 @@ cache/
 *.duckdb
 user_data/
 personal_data/
+/portfolio_*.json
+/import_history.json
+/analysis_policy.json
+/settings.json
+/goals.json
+/manual_prices.json
+/asset_class_mapping.json
 
 # Logs
 *.log

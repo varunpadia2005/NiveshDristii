@@ -153,6 +153,7 @@ def save_import(parsed: dict[str, Any], source_name: str, target: Path | None = 
         safe = re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_") or "Default"
         _atomic_json(root / f"portfolio_{safe}.json", {
             "portfolio": name, "holdings": rows, "source": "user file import",
+            "source_name": Path(source_name).name,
             "imported_at": stamp,
         })
     history_path = root / "import_history.json"

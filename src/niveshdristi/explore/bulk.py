@@ -52,7 +52,7 @@ def _details(ticker, info: dict, fetched_at: str) -> dict:
     ownership_fields = ('heldPercentInsiders', 'heldPercentInstitutions')
     result: dict[str, Any] = {
         'profile': {name: info.get(name) for name in
-                    ('longName', 'sector', 'industry', 'faceValue')},
+                    ('longName', 'sector', 'industry', 'faceValue', 'quoteType')},
         'analyst': {name: info.get(name) for name in analyst_fields},
         'ownership': {name: info.get(name) for name in ownership_fields},
         'financials': {}, 'news': None, 'source': SOURCE,

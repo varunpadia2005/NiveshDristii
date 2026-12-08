@@ -21,7 +21,7 @@ import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlsplit
 
 _ALLOWED_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
@@ -72,7 +72,7 @@ _KNOWN_ENDPOINTS = frozenset({
     "holdings", "orders", "paper", "deepdive", "backtest", "settings",
     "names", "names-status", "explore", "explore-limits", "quotes",
     "live/quotes", "external-stock", "screener", "external-market",
-    "external-watchlist", "health", "intraday",
+    "external-watchlist", "health", "intraday", "portfolio/dashboard",
 })
 
 
@@ -93,6 +93,16 @@ def call_service(name: str, base: str, fund: str | None,
         raise ApiError(404, f"unknown endpoint: {name!r}",
                        "see the endpoint list in web/README.md")
     query_all = parse_qs(urlparse(query).query)
+    if name == "portfolio/dashboard":
+        from niveshdristi.services.personal_dashboard import build_dashboard
+
+        portfolio_name = (query_all.get("portfolio") or [None])[0]
+        shock_raw = (query_all.get("custom_shock_pct") or [None])[0]
+        try:
+            shock = float(shock_raw) if shock_raw is not None else None
+        except ValueError as exc:
+            raise ApiError(400, "invalid scenario input", "custom shock must be a number") from exc
+        return build_dashboard(portfolio_name, custom_shock_pct=shock)
     if name == "funds":
         return {"funds": list_funds(base)}
     if name == "health":
@@ -288,6 +298,24 @@ def call_service(name: str, base: str, fund: str | None,
 
 class Handler(BaseHTTPRequestHandler):
     fund_base: str = ""
+    loopback_only: bool = True
+    _private_dashboard_request: bool = False
+    _last_status: int = 0
+
+    def _dashboard_guard(self) -> tuple[int, str] | None:
+        if not self.loopback_only:
+            return 404, "not found"
+        host = self.headers.get("Host", "")
+        try:
+            hostname = urlsplit(f"//{host}").hostname
+        except ValueError:
+            hostname = None
+        if hostname not in {"127.0.0.1", "localhost"}:
+            return 403, "local Host required"
+        origin = self.headers.get("Origin", "")
+        if origin and origin not in _ALLOWED_ORIGINS:
+            return 403, "local Origin required"
+        return None
 
     def do_GET(self) -> None:  # noqa: N802 - http.server API name
         origin = self.headers.get("Origin", "")
@@ -296,6 +324,15 @@ class Handler(BaseHTTPRequestHandler):
         fund = qs.get("fund", [None])[0]
         symbol = qs.get("symbol", [None])[0]
         name = parsed.path.removeprefix("/api/").strip("/") or "funds"
+        self._private_dashboard_request = name == "portfolio/dashboard"
+        if self._private_dashboard_request:
+            rejected = self._dashboard_guard()
+            if rejected:
+                status, message = rejected
+                self._respond(status, json.dumps(
+                    {"error": message, "hint": "use the local web app"}
+                ).encode("utf-8"), origin)
+                return
         try:
             payload = call_service(name, self.fund_base, fund, symbol,
                                    query=self.path,
@@ -315,8 +352,11 @@ class Handler(BaseHTTPRequestHandler):
                  "hint": "see the server log"}).encode("utf-8"), origin)
 
     def _respond(self, status: int, body: bytes, origin: str) -> None:
+        self._last_status = status
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if self._private_dashboard_request:
+            self.send_header("Cache-Control", "no-store")
         if origin in _ALLOWED_ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
@@ -340,6 +380,9 @@ class Handler(BaseHTTPRequestHandler):
         ).encode("utf-8"), self.headers.get("Origin", ""))
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        if self._private_dashboard_request:
+            print(f"[webapi] {self.address_string()} portfolio/dashboard {self._last_status}")
+            return
         print(f"[webapi] {self.address_string()} {format % args}")
 
 
@@ -356,7 +399,9 @@ def build_server(fund_base: str, port: int,
     ):
         raise ValueError("--host must be loopback or a private LAN IPv4 address")
     handler = type("BoundHandler", (Handler,), {"fund_base": fund_base})
-    return ThreadingHTTPServer((host, port), handler)
+    server = ThreadingHTTPServer((host, port), handler)
+    handler.loopback_only = server.server_address[0] == "127.0.0.1"
+    return server
 
 
 def main() -> None:
