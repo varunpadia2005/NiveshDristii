@@ -12,6 +12,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AreaSeries,
   CandlestickSeries,
   createChart,
   HistogramSeries,
@@ -23,9 +24,10 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { getIntraday } from "@/lib/api";
 
 export interface ChartBar {
-  date: string; // YYYY-MM-DD (daily data — no intraday time)
+  date: string; // YYYY-MM-DD for daily, ISO timestamp for intraday
   open?: number | null;
   high?: number | null;
   low?: number | null;
@@ -33,22 +35,27 @@ export interface ChartBar {
   volume?: number | null;
 }
 
-export type ChartMode = "line" | "candle";
+export type ChartMode = "line" | "area" | "candle";
 
 const RANGES: Array<[string, number | null]> = [
+  ["1D", 1], ["1W", 7],
   ["1M", 30],
   ["3M", 90],
   ["6M", 180],
   ["1Y", 365],
+  ["3Y", 1095], ["5Y", 1825],
   ["All", null],
 ];
 
 function toUtc(date: string): UTCTimestamp {
-  return Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000) as UTCTimestamp;
+  const value = date.length === 10 ? `${date}T00:00:00Z` : date;
+  return Math.floor(new Date(value).getTime() / 1000) as UTCTimestamp;
 }
 
 function fmtDate(date: string): string {
-  return date; // daily data: the exact date, never a fabricated time
+  return date.length === 10 ? date : new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
+  }).format(new Date(date));
 }
 
 function fmtChange(v: number | null): string {
@@ -81,11 +88,14 @@ export default function PriceChart(
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const mainSeriesRef = useRef<ISeriesApi<"Line" | "Candlestick"> | null>(
+  const mainSeriesRef = useRef<ISeriesApi<"Line" | "Area" | "Candlestick"> | null>(
     null);
   const volSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const [mode, setMode] = useState<ChartMode>("line");
   const [range, setRange] = useState("All");
+  const [activeBars, setActiveBars] = useState<ChartBar[]>(bars);
+  const [intradayError, setIntradayError] = useState("");
+  const [intradayInfo, setIntradayInfo] = useState("");
   const [hover, setHover] = useState<{
     date: string; open: number | null; high: number | null;
     low: number | null; close: number; volume: number | null;
@@ -100,20 +110,63 @@ export default function PriceChart(
   // mode remembered per user (localStorage)
   useEffect(() => {
     const saved = localStorage.getItem(`nd-chart-mode-${storageKey}`);
-    if (saved === "candle" || saved === "line") setMode(saved);
+    if (saved === "candle" || saved === "line" || saved === "area") setMode(saved);
   }, [storageKey]);
+
+  useEffect(() => {
+    if (!range.startsWith("1")) setActiveBars(bars);
+  }, [bars, range]);
+
+  useEffect(() => {
+    let active = true;
+    const intradayRange = range === "1D" || range === "1W" || range === "1M";
+    if (!intradayRange || !ariaLabel.toLowerCase().includes("stock")) {
+      setActiveBars(bars);
+      setIntradayInfo("");
+      setIntradayError("");
+      return () => { active = false; };
+    }
+    const symbolMatch = ariaLabel.match(/([A-Z0-9&-]{1,20})$/);
+    const symbol = symbolMatch?.[1];
+    if (!symbol) { setActiveBars(bars); return () => { active = false; }; }
+    const intervalMs = range === "1D" ? 10_000 : 60_000;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const refresh = async () => {
+      try {
+        const response = await getIntraday(symbol, range);
+        if (!active) return;
+        if (response.error) { setIntradayError(response.error); return; }
+        setActiveBars(response.bars.map((row) => ({ date: row.timestamp,
+          open: row.open, high: row.high, low: row.low, close: row.close,
+          volume: row.volume })));
+        const delayMinutes = Math.round((response.measured_delay_s ?? 0) / 60);
+        setIntradayInfo(`${response.closed_last_session ? "Most recent session" :
+          `refreshes every ${intervalMs / 1000}s (actual request cadence)`} · ${
+          delayMinutes > 1 ? `delayed by ~${delayMinutes} min` : "delay under 1 min"} · ${response.source}`);
+        if (range === "1D" && response.bars.length) {
+          timer ??= setInterval(() => { void refresh(); }, intervalMs);
+        }
+      } catch (cause) {
+        if (active) setIntradayError(`Intraday data unavailable: ${String(cause)}`);
+      }
+    };
+    void refresh();
+    return () => { active = false; if (timer) clearInterval(timer); };
+  }, [ariaLabel, bars, range]);
   const setModeSaved = (m: ChartMode) => {
     setMode(m);
     localStorage.setItem(`nd-chart-mode-${storageKey}`, m);
   };
 
   const sorted = useMemo(
-    () => [...bars].sort((a, b) => a.date.localeCompare(b.date)),
-    [bars]);
+    () => [...activeBars].sort((a, b) => a.date.localeCompare(b.date)),
+    [activeBars]);
   const visible = useMemo(() => {
     const r = RANGES.find(([label]) => label === range);
-    if (!r || r[1] === null || sorted.length <= (r[1] ?? 0)) return sorted;
-    return sorted.slice(-r[1]!);
+    if (!r || r[1] === null || !sorted.length) return sorted;
+    const end = Date.parse(`${sorted[sorted.length - 1].date}T00:00:00Z`);
+    const start = end - r[1] * 86_400_000;
+    return sorted.filter((bar) => Date.parse(`${bar.date}T00:00:00Z`) >= start);
   }, [sorted, range]);
 
   const fmtMoney = (v: number | null | undefined) =>
@@ -210,6 +263,13 @@ export default function PriceChart(
       });
       s.setData(data as CandlestickData<Time>[]);
       mainSeriesRef.current = s;
+    } else if (modeEffective === "area") {
+      const s = chart.addSeries(AreaSeries, {
+        lineColor: colors.line, topColor: `${colors.line}66`,
+        bottomColor: `${colors.line}11`,
+      });
+      s.setData(data as LineData<Time>[]);
+      mainSeriesRef.current = s;
     } else {
       const s = chart.addSeries(LineSeries, {
         color: colors.line, lineWidth: 2,
@@ -273,8 +333,7 @@ export default function PriceChart(
     setHover(null);
   };
 
-  const availableRanges = RANGES.filter(
-    ([, n]) => n === null || sorted.length > n!);
+  const availableRanges = RANGES;
 
   const summary = `Price chart: ${bars.length} daily bars, `
     + `${modeEffective === "candle" ? "candlestick" : "line"} mode, `
@@ -283,7 +342,7 @@ export default function PriceChart(
   return (
     <div>
       <div className="flex gap-2 items-center mb-2 flex-wrap">
-        {["line", "candle"].map((m) => (
+        {["line", "area", "candle"].map((m) => (
           <button key={m}
             onClick={() => setModeSaved(m as ChartMode)}
             disabled={m === "candle" && !hasOHLC}
@@ -298,7 +357,7 @@ export default function PriceChart(
                 : "var(--text-secondary)",
               opacity: m === "candle" && !hasOHLC ? 0.5 : 1,
             }}>
-            {m === "line" ? "Line" : "Candle"}
+            {m === "line" ? "Line" : m === "area" ? "Area" : "Candle"}
           </button>
         ))}
         {availableRanges.map(([label]) => (
@@ -328,6 +387,9 @@ export default function PriceChart(
         role="img" aria-label={ariaLabel + ". " + summary}
         className="w-full outline-none"
         style={{ height: 340 }} />
+      {intradayError && <p className="text-xs text-red-600">{intradayError}</p>}
+      {intradayInfo && <p className="text-xs">{intradayInfo}</p>}
+      {visible.length < sorted.length && <p className="text-xs">Showing {visible.length} stored daily bars.</p>}
 
       {/* tooltip content as text (accessible + the data the tooltip shows) */}
       {hover && (
