@@ -1,41 +1,59 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useFundCtx, ApiErrorBanner } from "@/app/providers";
+import { getOverview, getHoldings, type FundOverview, type HoldingsView } from "@/lib/api";
+import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
-import { getOverview, getHoldings, fmtMoney,
-  type FundOverview, type HoldingsView } from "@/lib/api";
+import { formatMoney, formatNumber, formatSignedPercent } from "@/lib/format";
+import { Badge, Card, DataTable, EmptyState, ErrorState, PriceChange,
+  Skeleton, Stat, type DataColumn } from "@/components/ui";
+
+const COLUMNS: DataColumn<HoldingsView["rows"][number]>[] = [
+  { key: "symbol", label: "Holding", value: (row) => row.symbol },
+  { key: "value", label: "Current value", numeric: true, value: (row) => row.value,
+    render: (row) => formatMoney(row.value) },
+  { key: "pnl", label: "Unrealised P&L", numeric: true, value: (row) => row.pnl_amount,
+    render: (row) => <span><PriceChange value={row.pnl_pct}>{formatSignedPercent(row.pnl_pct)}</PriceChange><br />{formatMoney(row.pnl_amount)}</span> },
+  { key: "weight", label: "Portfolio weight", numeric: true, value: (row) => row.weight_pct,
+    render: (row) => `${formatNumber(row.weight_pct)}%` },
+];
 
 export default function PnlPage() {
   const { fund } = useFundCtx();
   const [overview, setOverview] = useState<FundOverview | null>(null);
   const [holdings, setHoldings] = useState<HoldingsView | null>(null);
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!fund) return;
-    Promise.all([getOverview(fund), getHoldings(fund)])
-      .then(([nextOverview, nextHoldings]) => {
-        setOverview(nextOverview); setHoldings(nextHoldings);
-      }).catch((cause) => setError(String(cause)));
-  }, [fund]);
+    let active = true;
+    Promise.all([getOverview(fund), getHoldings(fund)]).then(([nextOverview, nextHoldings]) => {
+      if (active) { setOverview(nextOverview); setHoldings(nextHoldings); setError(""); }
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [fund, retry]);
   return <Shell>
-    <ApiErrorBanner />
-    <h1 className="text-xl font-semibold mb-2">P&amp;L</h1>
-    <p className="text-sm mb-4">Paper / simulated, from the ledger and stored
-      snapshots. Live quote marks do not change these figures.
-      {fund === "demo_synthetic" ? " Synthetic demo fund." : ""}</p>
-    {error && <p className="nd-badge-neg">{error}</p>}
-    {!overview || !holdings ? <p>Loading...</p> : <>
-      <div className="nd-card p-4 mb-4">Session net P&amp;L: {
-        overview.kpis ? fmtMoney(overview.kpis.net_pnl_value) : "not available"}
-      </div>
-      <div className="nd-card p-4 mb-4">Total holdings value: {
-        fmtMoney(holdings.total_value)} · as of {holdings.as_of ?? "not available"}
-      </div>
-      <div className="nd-card p-4">{holdings.rows.length === 0
-        ? "No holdings recorded." : holdings.rows.map((row) => <p key={row.symbol}>
-          {row.symbol}: {fmtMoney(row.pnl_amount)} unrealised
-        </p>)}</div>
+    <div className="nd-page-heading"><div><h1>Profit &amp; loss</h1>
+      <p>Ledger and stored snapshot values; live marks do not change these figures.</p></div>
+      <Badge tone="warning">SIMULATED / PAPER</Badge></div>
+    {error && <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} />}
+    {(!overview || !holdings) && !error && <Card><Skeleton rows={5} /></Card>}
+    {overview && holdings && <>
+      <section className="nd-page-grid mb-4">
+        <Card className="nd-span-4"><Stat label="Session net P&L"
+          value={formatMoney(overview.kpis?.net_pnl_value)} detail={`As of ${overview.as_of}`} /></Card>
+        <Card className="nd-span-4"><Stat label="Holdings ledger value"
+          value={formatMoney(holdings.total_value)} detail={`As of ${holdings.as_of ?? "n/a"}`} /></Card>
+        <Card className="nd-span-4"><Stat label="Gross session P&L"
+          value={overview.kpis?.gross_pnl_session ?? "not available"}
+          detail="Before costs" /></Card>
+      </section>
+      <Card title="Position performance">
+        {holdings.rows.length ? <DataTable rows={holdings.rows} columns={COLUMNS}
+          rowKey={(row) => row.symbol} /> :
+          <EmptyState title="No holdings to display" detail="No position-level P&L is available in this snapshot." />}
+      </Card>
+      <p className="mt-3 text-xs text-[var(--text-muted)]">{overview.disclaimer}</p>
     </>}
   </Shell>;
 }
