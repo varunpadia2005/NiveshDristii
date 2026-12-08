@@ -1,81 +1,98 @@
 "use client";
 
-// P20-WEB S3f: Market Overview — honest unavailable panels.
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getExternalMarket, getOverview, type ExternalMarket, type ScreenerRow } from "@/lib/api";
+import { getExternalMarket, type ExternalMarket, type ScreenerRow } from "@/lib/api";
+import { formatMoney, formatSignedPercent } from "@/lib/format";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
-import { ApiErrorBanner } from "@/app/providers";
 import IndicesStrip from "@/components/IndicesStrip";
+import { Badge, Card, EmptyState, ErrorState, PriceChange, Skeleton,
+  Sparkline, Stat, DataTable, type DataColumn } from "@/components/ui";
 
-const PANELS = ["benchmark index", "bank index", "volatility index",
-                "sector heatmap", "institutional flows",
-                "regime state (needs aux frames not in snapshots)"];
+const MOVER_COLUMNS: DataColumn<ScreenerRow>[] = [
+  { key: "symbol", label: "Company", value: (row) => row.symbol,
+    render: (row) => <Link href={`/stock/${encodeURIComponent(row.symbol)}`}
+      className="font-semibold text-[var(--text-primary)]">{row.name || row.symbol}</Link> },
+  { key: "price", label: "Price", numeric: true, value: (row) => row.price,
+    render: (row) => formatMoney(row.price) },
+  { key: "change", label: "Change", numeric: true, value: (row) => row.change_pct,
+    render: (row) => <PriceChange value={row.change_pct}>{formatSignedPercent(row.change_pct)}</PriceChange> },
+  { key: "trend", label: "Trend", value: (row) => row.sparkline?.at(-1),
+    render: (row) => <Sparkline values={row.sparkline ?? []} label={`${row.symbol} stored price trend`} /> },
+  { key: "sector", label: "Sector", value: (row) => row.sector },
+];
+
+function Movers({ title, rows }: { title: string; rows: ScreenerRow[] }) {
+  return <Card title={title} className="nd-span-6">
+    {rows.length ? <DataTable rows={rows} columns={MOVER_COLUMNS}
+      rowKey={(row) => row.symbol} /> :
+      <EmptyState title="No stored rows" detail="This section needs stored prices and fundamentals."
+        command="python -m niveshdristi data store-yahoo --universe nifty50" />}
+  </Card>;
+}
 
 function MarketInner() {
-  const { fund } = useFundCtx();
-  const [ov, setOv] = useState<Awaited<ReturnType<typeof getOverview>> | null>(
-    null);
-  const [err, setErr] = useState<string | null>(null);
-  const [external, setExternal] = useState<ExternalMarket | null>(null);
-  useEffect(() => { getExternalMarket().then(setExternal).catch((cause) =>
-    setErr(`External market data unavailable: ${String(cause)}`)); }, []);
+  const { marketProfile } = useFundCtx();
+  const [market, setMarket] = useState<ExternalMarket | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!fund) return;
-    getOverview(fund).then(setOv).catch(
-      (e) => setErr(`${e.error} — ${e.hint}`));
-  }, [fund]);
-  return (
-    <Shell>
-      <ApiErrorBanner />
-      <h1 className="text-xl font-semibold mb-1">Market Overview</h1>
-      <IndicesStrip />
-      <p className="text-xs">{external?.with_data ?? 0} of {external?.total ?? 0} stocks have stored data ·
-        {" "}Yahoo Finance via yfinance, unverified, possibly delayed · fetched at{" "}
-        {external?.fetched_at ?? "not available"}</p>
-      {!external?.total && <p className="nd-card p-3">Market movers not available. Run{" "}
-        <code>nd data store-yahoo --universe nifty50</code>.</p>}
-      {external && [
-        ["Top gainers", external.top_gainers], ["Top losers", external.top_losers],
-        ["Most active", external.most_active],
-        ["52-week highs", external.fifty_two_week_highs],
-        ["52-week lows", external.fifty_two_week_lows],
-      ].map(([title, rows]) => <section className="nd-card p-3 mt-2" key={title as string}>
-        <h2>{title as string}</h2>
-        {!(rows as ScreenerRow[]).length ? <p>not available</p> :
-          (rows as ScreenerRow[]).map((row) => <p key={row.symbol}>
-            {row.symbol} · price {row.price ?? "n/a"} · change{" "}
-            {row.change_pct ?? "n/a"}% · volume {row.volume ?? "n/a"}
-          </p>)}
-      </section>)}
-      {external && <section className="nd-card p-3 mt-2"><h2>Sector performance</h2>
-        {!Object.keys(external.sector_performance).length ? <p>not available</p> :
-          Object.entries(external.sector_performance).map(([sector, value]) =>
-            <p key={sector}>{sector}: {value.toFixed(2)}% (derived 1M return)</p>)}
-      </section>}
-      {err && <div className="nd-badge-neg">{err}</div>}
-      {!ov ? (
-        <div className="nd-card p-6 animate-pulse text-sm">Loading…</div>
-      ) : (
-        <>
-          {ov.banner && <div className="nd-badge-caution !block rounded-xl p-3 mb-3 text-sm">{ov.banner}</div>}
-          <div className="nd-card p-4 text-sm mb-4">
-            Last data session: {ov.as_of}
+    let active = true;
+    getExternalMarket().then((result) => {
+      if (active) { setMarket(result); setError(""); }
+    }).catch((cause: unknown) => {
+      if (active) setError(cause instanceof Error ? cause.message : String(cause));
+    });
+    return () => { active = false; };
+  }, [retry]);
+  const sectors = Object.entries(market?.sector_performance ?? {})
+    .sort((left, right) => right[1] - left[1]);
+  return <Shell>
+    <div className="nd-page-heading">
+      <div><h1>Market</h1><p>Stored market data and read-only quote snapshots.</p></div>
+      <Badge tone="warning">UNVERIFIED · POSSIBLY DELAYED</Badge>
+    </div>
+    <IndicesStrip />
+    {error && <ErrorState message={`Market data could not load: ${error}`}
+      onRetry={() => setRetry((value) => value + 1)} />}
+    {!market && !error && <Card><Skeleton rows={4} /></Card>}
+    {market && <>
+      <section className="nd-page-grid mb-4">
+        <Card className="nd-span-4"><Stat label="Stocks with stored data"
+          value={`${market.with_data} / ${market.total}`} detail="Stored universe coverage" /></Card>
+        <Card className="nd-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><strong>Data source</strong><p className="m-0 text-sm text-[var(--text-muted)]">{market.source}</p></div>
+            <div className="text-sm text-[var(--text-muted)]">Fetched {market.fetched_at ?? "n/a"}</div>
           </div>
-          {PANELS.map((p) => (
-            <div key={p} className="nd-card p-3 text-sm mb-2">
-              {p} — unavailable: no verified data source
-            </div>
-          ))}
-          <div className="text-xs mt-2" style={{ color: "var(--text-muted)" }}>
-            as-of: {ov.as_of} · {ov.market_labels.market_name}
-          </div>
-        </>
-      )}
-    </Shell>
-  );
+        </Card>
+      </section>
+      {market.total === 0 ? <EmptyState title="Market universe is empty"
+        detail="Fetch the configured universe to populate movers, activity and sector performance."
+        command="python -m niveshdristi data store-yahoo --universe nifty50" /> :
+        <section className="nd-page-grid">
+          <Movers title="Top gainers" rows={market.top_gainers} />
+          <Movers title="Top losers" rows={market.top_losers} />
+          <Movers title="Most active" rows={market.most_active} />
+          <Movers title="52-week highs" rows={market.fifty_two_week_highs} />
+          <Movers title="52-week lows" rows={market.fifty_two_week_lows} />
+          <Card title="Sector heatmap" className="nd-span-6">
+            {sectors.length ? <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {sectors.map(([sector, change]) => <div key={sector}
+                className={`rounded-xl border p-4 ${change >= 0 ? "nd-sector-up" : "nd-sector-down"}`}>
+                <span className="text-xs">{sector}</span>
+                <strong className="mt-2 block text-lg">{formatSignedPercent(change)}</strong>
+                <span className="text-xs">derived from stored 1M returns</span>
+              </div>)}
+            </div> : <EmptyState title="Sector performance unavailable"
+              detail="No stored sector and price data is available yet."
+              command="python -m niveshdristi data store-yahoo --universe nifty50" />}
+          </Card>
+        </section>}
+    </>}
+    <p className="mt-4 text-xs text-[var(--text-muted)]">Formatting uses {marketProfile?.timezone ?? "market profile time zone unavailable"}.</p>
+  </Shell>;
 }
 
-export default function MarketPage() {
-  return <MarketInner />;
-}
+export default function MarketPage() { return <MarketInner />; }

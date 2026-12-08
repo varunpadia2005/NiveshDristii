@@ -45,6 +45,19 @@ export function PriceChange({ value, children }: {
   </span>;
 }
 
+export function Sparkline({ values, label }: { values: number[]; label: string }) {
+  const finite = values.filter(Number.isFinite);
+  if (finite.length < 2) return <span className="text-xs text-[var(--text-muted)]">n/a</span>;
+  const low = Math.min(...finite);
+  const span = Math.max(...finite) - low || 1;
+  const points = finite.map((value, index) =>
+    `${(index / (finite.length - 1)) * 100},${28 - ((value - low) / span) * 24}`,
+  ).join(" ");
+  return <svg viewBox="0 0 100 32" role="img" aria-label={label} className="nd-sparkline">
+    <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" />
+  </svg>;
+}
+
 export interface DataColumn<T> {
   key: string;
   label: string;

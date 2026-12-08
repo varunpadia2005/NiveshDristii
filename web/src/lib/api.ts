@@ -214,6 +214,7 @@ export interface ScreenerRow {
   fifty_two_week_position: number | null;
   return_1m: number | null; return_6m: number | null;
   return_1y: number | null; fetched_at: string | null;
+  sparkline?: number[];
 }
 export interface ScreenerResponse {
   rows: ScreenerRow[]; with_data: number; total: number;
