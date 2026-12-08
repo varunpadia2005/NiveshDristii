@@ -5,19 +5,22 @@
 // Retry button instead of a permanent spinner).
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { listFunds } from "@/lib/api";
+import { getSettings, listFunds } from "@/lib/api";
+import type { MarketFormatProfile } from "@/lib/format";
 
 const Ctx = createContext<{ fund: string | null;
                             setFund: (f: string) => void;
                             funds: string[]; apiError: string | null;
-                            retry: () => void }>(
+                            retry: () => void;
+                            marketProfile: MarketFormatProfile | null }>(
   { fund: null, setFund: () => {}, funds: [], apiError: null,
-    retry: () => {} });
+    retry: () => {}, marketProfile: null });
 
 export function FundProvider({ children }: { children: React.ReactNode }) {
   const [funds, setFunds] = useState<string[]>([]);
   const [fund, setFundState] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [marketProfile, setMarketProfile] = useState<MarketFormatProfile | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   useEffect(() => {
     let attempt = 0;
@@ -49,6 +52,10 @@ export function FundProvider({ children }: { children: React.ReactNode }) {
     load();
     return () => { if (timer) clearTimeout(timer); };
   }, [reloadTick]);
+  useEffect(() => {
+    getSettings().then((settings) => setMarketProfile(settings.market_labels))
+      .catch(() => setMarketProfile(null));
+  }, []);
   return (
     <Ctx.Provider value={{
       fund,
@@ -58,6 +65,7 @@ export function FundProvider({ children }: { children: React.ReactNode }) {
       },
       funds,
       apiError,
+      marketProfile,
       retry: () => {
         setApiError(null);
         setReloadTick((t) => t + 1);

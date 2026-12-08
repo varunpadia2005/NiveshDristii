@@ -17,6 +17,7 @@ def market_labels(profile: Any = None) -> dict[str, str]:
         "market_name": profile.name,
         "currency_code": profile.currency,  # ISO code, never a symbol
         "timezone": profile.timezone,
+        "digit_grouping": profile.digit_grouping,
     }
 
 

@@ -1,10 +1,5 @@
 "use client";
 
-// P20-WEB S2: app shell — sticky navbar with logo/name, global search,
-// tab nav with icons, theme toggle, market chip, status pills, DATA
-// LIMITATIONS popover, fund selector, footer disclaimer. Data via the
-// GET-only API; honesty wording is never dropped.
-
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,214 +7,166 @@ import {
   Activity, ArrowLeftRight, BarChart3, Globe2, LayoutDashboard,
   ListChecks, Moon, Search, Settings, Sparkles, Sun, Wallet,
 } from "lucide-react";
-import {
-  ApiError, getHealth, getOverview, searchNames, type FundOverview, type HealthStatus,
-  type NameHit,
-} from "@/lib/api";
+import { ApiError, getHealth, getOverview, searchNames,
+  type FundOverview, type HealthStatus, type NameHit } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
+import { Badge, ErrorState } from "@/components/ui";
 
-const TABS = [
+const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/explorer", label: "Explorer", icon: Globe2 },
+  { href: "/market", label: "Market", icon: Globe2 },
   { href: "/screener", label: "Screener", icon: Search },
-  { href: "/watchlist", label: "Watchlist", icon: Search },
+  { href: "/explorer", label: "Explorer", icon: Activity },
+  { href: "/stock", label: "Stocks", icon: BarChart3 },
+  { href: "/watchlist", label: "Watchlist", icon: ListChecks },
   { href: "/holdings", label: "Holdings", icon: Wallet },
   { href: "/orders", label: "Orders", icon: ArrowLeftRight },
   { href: "/trades", label: "Trades", icon: ArrowLeftRight },
   { href: "/pnl", label: "P&L", icon: Activity },
-  { href: "/market", label: "Market", icon: Globe2 },
+  { href: "/paper", label: "Paper Fund", icon: ListChecks },
   { href: "/signals", label: "Signals", icon: Sparkles },
   { href: "/backtest", label: "Backtest", icon: BarChart3 },
-  { href: "/paper", label: "Paper Fund", icon: ListChecks },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
+const MOBILE = ["/", "/market", "/screener", "/watchlist", "/paper"];
 
 function useOverview(fund: string | null) {
-  const [ov, setOv] = useState<FundOverview | null>(null);
-  const [err, setErr] = useState<ApiError | null>(null);
+  const [overview, setOverview] = useState<FundOverview | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   useEffect(() => {
     if (!fund) return;
-    getOverview(fund).then(setOv).catch((e) => {
-      setOv(null);
-      setErr(e instanceof ApiError ? e : new ApiError(0, String(e), ""));
-    });
+    getOverview(fund).then((data) => { setOverview(data); setError(null); })
+      .catch((cause: unknown) => {
+        setOverview(null);
+        setError(cause instanceof ApiError
+          ? cause : new ApiError(0, String(cause), ""));
+      });
   }, [fund]);
-  return { ov, err };
+  return { overview, error };
 }
 
 export function ThemeToggle() {
   const [dark, setDark] = useState(false);
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
-  return (
-    <button
-      aria-label="toggle theme"
-      className="p-2 rounded-full border"
-      style={{ borderColor: "var(--border-card)",
-               color: "var(--text-secondary)" }}
-      onClick={() => {
-        const next = !dark;
-        document.documentElement.classList.toggle("dark", next);
-        localStorage.setItem("nd-theme", next ? "dark" : "light");
-        setDark(next);
-      }}
-    >
-      {dark ? <Sun size={16} /> : <Moon size={16} />}
-    </button>
-  );
+  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
+  const toggle = () => {
+    const next = !document.documentElement.classList.contains("dark");
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("nd-theme", next ? "dark" : "light");
+    setDark(next);
+  };
+  return <button type="button" className="nd-button" aria-label={`Switch to ${dark ? "light" : "dark"} theme`}
+    onClick={toggle}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>;
 }
 
-export function useThemeInit() {
+function useThemeInit() {
   useEffect(() => {
     const saved = localStorage.getItem("nd-theme");
-    if (saved === "dark") document.documentElement.classList.add("dark");
+    const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.classList.toggle("dark", dark);
   }, []);
 }
 
-export function FundSelector() {
+function FundSelector() {
   const { fund, setFund, funds } = useFundCtx();
-  return (
-    <select aria-label="select fund"
-      className="rounded-lg px-2 py-1 text-sm"
-      style={{ background: "var(--bg-card)",
-               color: "var(--text-primary)",
-               border: "1px solid var(--border-card)" }}
-      value={fund ?? ""} onChange={(e) => setFund(e.target.value)}>
-      {funds.map((f) => <option key={f} value={f}>{f}</option>)}
-    </select>
-  );
+  return <select aria-label="Select fund" className="nd-button" value={fund ?? ""}
+    onChange={(event) => setFund(event.target.value)}>
+    {funds.map((item) => <option key={item} value={item}>{item}</option>)}
+  </select>;
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+function DataStatus({ health }: { health: HealthStatus | null }) {
+  const state = health?.feed.state ?? "unavailable";
+  const tone = state === "running recently" ? "positive" :
+    state === "stale" ? "warning" : "negative";
+  return <details className="nd-status-details">
+    <summary><Badge tone={tone}>DATA · {state.toUpperCase()}</Badge></summary>
+    <div className="nd-status-popover">
+      <strong>Data status</strong>
+      <p>{health?.market_state ?? "Market status unavailable"}</p>
+      <p>Quote snapshot: {health?.live_snapshot_age_s ?? "n/a"} s · {health?.live_symbol_count ?? 0} symbols</p>
+      <p>Stored stock data: {health?.stock_data_age_s ?? "n/a"} s old</p>
+      <p>Feed: {health?.feed.age_s ?? "n/a"} s old · retry in {health?.feed.next_retry_s ?? "n/a"} s</p>
+      <p>Last feed error: {health?.feed.last_error ?? "none reported"}</p>
+    </div>
+  </details>;
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
   useThemeInit();
   const pathname = usePathname();
-  const { fund, setFund, funds } = useFundCtx();
-  const { ov, err } = useOverview(fund);
+  const { fund } = useFundCtx();
+  const { error } = useOverview(fund);
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<NameHit[]>([]);
   useEffect(() => {
     let active = true;
-    const load = () => getHealth().then((data) => { if (active) setHealth(data); })
+    const load = () => getHealth().then((value) => { if (active) setHealth(value); })
       .catch(() => { if (active) setHealth(null); });
     void load();
     const timer = setInterval(load, 5000);
     return () => { active = false; clearInterval(timer); };
   }, []);
   useEffect(() => {
-    if (!fund && funds.length) setFund(funds[0]);
-  }, [funds, fund, setFund]);
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<NameHit[] | null>(null);
-  useEffect(() => {
-    if (!query.trim()) { setHits(null); return; }
+    if (!query.trim()) { setHits([]); return; }
     const controller = new AbortController();
-    const t = setTimeout(() => {
-      searchNames(query.trim(), 20).then((d) => {
-        if (!controller.signal.aborted) setHits(d.results);
-      }).catch(() => setHits(null));
-    }, 200);
-    return () => { clearTimeout(t); controller.abort(); };
+    const timer = setTimeout(() => searchNames(query.trim(), 10, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setHits(result.results); })
+      .catch(() => { if (!controller.signal.aborted) setHits([]); }), 180);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
-
-  return (
-    <div className="min-h-screen flex flex-col">
-      <nav className="sticky top-0 z-20 border-b px-4 py-3"
-        style={{ background: "var(--bg-card)",
-                 borderColor: "var(--border-card)" }}>
-        <div className="max-w-6xl mx-auto flex items-center gap-3 flex-wrap">
-          <span className="font-bold text-lg">NiveshDristi</span>
-          <span className="nd-badge-caution">educational tool</span>
-          <div className="relative ml-auto">
-            <Search size={14} className="absolute left-2 top-2 opacity-60" />
-            <input aria-label="global search" placeholder="search symbols"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="rounded-lg pl-7 pr-2 py-1.5 text-sm w-44"
-              style={{ background: "var(--bg-primary)",
-                       color: "var(--text-primary)",
-                       border: "1px solid var(--border-card)" }} />
-            {query && hits && hits.length > 0 && (
-              <div className="absolute mt-1 w-72 rounded-xl border p-2 z-30"
-                style={{ background: "var(--bg-card)",
-                         borderColor: "var(--border-card)" }}>
-                {hits.map((h) => (
-                  <Link key={h.ticker}
-                    href={`/stock/${encodeURIComponent(h.ticker)}`}
-                    className="flex items-center justify-between gap-2 px-2 py-1 text-sm hover:opacity-70">
-                    <span>{h.name}</span>
-                    <span className="rounded px-1 text-xs font-mono"
-                      style={{ background: "var(--bg-primary)",
-                               color: "var(--text-secondary)" }}>
-                      {h.ticker}
-                    </span>
-                    {h.exchange && (
-                      <span className="text-xs"
-                        style={{ color: "var(--text-muted)" }}>
-                        {h.exchange}
-                      </span>
-                    )}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-          <FundSelector />
-          <details className="text-xs"><summary>Data status: {health?.feed.state ?? "unavailable"}</summary>
-            <div className="nd-card absolute right-4 mt-2 p-3 z-30 max-w-sm">
-              <p>{health?.market_state ?? "market state unavailable"}</p>
-              <p>Snapshot age: {health?.live_snapshot_age_s ?? "n/a"} s · {health?.live_symbol_count ?? 0} symbols</p>
-              <p>Stored stock data age: {health?.stock_data_age_s ?? "n/a"} s</p>
-              <p>Feed age: {health?.feed.age_s ?? "n/a"} s · retry in {health?.feed.next_retry_s ?? "n/a"} s</p>
-              <p>Last error: {health?.feed.last_error ?? "none reported"}</p>
-            </div>
-          </details>
-          <ThemeToggle />
-        </div>
-        <div className="max-w-6xl mx-auto flex items-center gap-2 mt-2 flex-wrap text-xs">
-          {TABS.map((t) => (
-            <Link key={t.href} href={t.href}
-              className="flex items-center gap-1 rounded-full px-3 py-1"
-              style={{
-                color: pathname === t.href
-                  ? "var(--accent)" : "var(--text-secondary)",
-                border: pathname === t.href
-                  ? "1px solid var(--accent)"
-                  : "1px solid var(--border-card)",
-              }}>
-              <t.icon size={13} /> {t.label}
-            </Link>
-          ))}
-        </div>
-        {ov && (
-          <div className="max-w-6xl mx-auto flex gap-2 mt-2 flex-wrap text-xs">
-            <span className="nd-badge-caution">{ov.market_labels.market_name}
-              ({ov.market_labels.currency_code})</span>
-            <span className={ov.halted ? "nd-badge-neg" : "nd-badge-pos"}>
-              {ov.halted ? "HALTED" : "kill-switch: not halted"}
-            </span>
-            <span className="nd-badge-pos">ledger verify: {ov.verify}</span>
-            {(ov.limitation_codes ?? []).length > 0 && (
-              <details className="nd-badge-caution">
-                <summary className="cursor-pointer">DATA LIMITATIONS</summary>
-                <span>{(ov.limitation_codes ?? []).join(", ")}</span>
-              </details>
-            )}
-          </div>
-        )}
-        {err && <div className="mt-2 nd-badge-neg">{err.error} — {err.hint}</div>}
-      </nav>
-      <main className="max-w-6xl w-full mx-auto p-4 flex-1">{children}</main>
-      <footer className="max-w-6xl mx-auto w-full p-4 text-xs"
-        style={{ color: "var(--text-muted)" }}>
-        NiveshDristi is an educational research tool. It is NOT investment
-        advice. All numbers come from the fund&apos;s own ledger and stored
-        snapshots; results are pipeline demonstrations only, not evidence of
-        performance.
-      </footer>
+  return <div className="min-h-screen">
+    <header className="nd-topbar">
+      <Link className="nd-brand" href="/">NiveshDristi</Link>
+      <span className="hidden sm:inline-flex"><Badge>RESEARCH</Badge></span>
+      <div className="nd-search">
+        <Search size={15} className="nd-search-icon" aria-hidden="true" />
+        <input role="combobox" aria-label="Search symbols" aria-expanded={hits.length > 0}
+          aria-controls="nd-search-results" placeholder="Search companies or symbols"
+          value={query} onChange={(event) => setQuery(event.target.value)} />
+        {query && hits.length > 0 && <div id="nd-search-results" role="listbox" className="nd-search-results">
+          {hits.map((hit) => <Link role="option" key={hit.ticker}
+            href={`/stock/${encodeURIComponent(hit.ticker)}`} onClick={() => setQuery("")}>
+            <span>{hit.name}</span><code>{hit.ticker}</code>
+          </Link>)}
+        </div>}
+      </div>
+      <div className="hidden md:block"><FundSelector /></div>
+      <DataStatus health={health} />
+      {health?.market_state && <span className="hidden xl:inline-flex">
+        <Badge tone={health.market_state === "Market closed" ? "neutral" : "positive"}>
+          {health.market_state}
+        </Badge>
+      </span>}
+      <ThemeToggle />
+    </header>
+    <div className="nd-shell-grid">
+      <aside className="nd-sidebar" aria-label="Primary navigation">
+        <nav>{NAV.map((item) => {
+          const Icon = item.icon;
+          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          return <Link key={item.href} href={item.href} className="nd-nav-link"
+            aria-current={active ? "page" : undefined}>
+            <Icon size={17} aria-hidden="true" /><span>{item.label}</span>
+          </Link>;
+        })}</nav>
+        <p className="mt-6 px-3 text-xs text-[var(--text-muted)]">Educational research only · stored data</p>
+      </aside>
+      <main className="nd-main">
+        {error && <ErrorState message={`${error.error}. ${error.hint}`} />}
+        {children}
+      </main>
     </div>
-  );
+    <nav className="nd-mobile-nav" aria-label="Quick navigation">
+      {NAV.filter((item) => MOBILE.includes(item.href)).map((item) => {
+        const Icon = item.icon;
+        return <Link key={item.href} href={item.href}
+          aria-current={pathname === item.href ? "page" : undefined}>
+          <Icon size={18} aria-hidden="true" /><span>{item.label}</span>
+        </Link>;
+      })}
+    </nav>
+  </div>;
 }
 
-export function StatusIcon() {
-  return <Activity size={12} />;
-}
+export const Shell = AppShell;

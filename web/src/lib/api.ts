@@ -150,9 +150,9 @@ export function getLiveQuotes(symbols: string[], signal?: AbortSignal):
 
 export interface NameHit { ticker: string; name: string;
                            exchange: string; source: string }
-export function searchNames(q: string, limit = 20):
+export function searchNames(q: string, limit = 20, signal?: AbortSignal):
     Promise<{ results: NameHit[] }> {
-  return getJson(`names?q=${encodeURIComponent(q)}&limit=${limit}`);
+  return getJson(`names?q=${encodeURIComponent(q)}&limit=${limit}`, signal);
 }
 export function getNamesStatus():
     Promise<{ stored: boolean; meta?: { merged_total: number;
@@ -274,7 +274,7 @@ export function getDeepDive(fund: string, symbol: string):
 }
 export function getSettings():
     Promise<{ market_labels: { market_name: string; market_id: string;
-                               currency_code: string } }> {
+      currency_code: string; timezone: string; digit_grouping: string } }> {
   return getJson("settings");
 }
 export function fmtMoney(v: number | null | undefined,
