@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { FundProvider } from "./providers";
 import { MotionProvider } from "@/lib/motion";
+import { AuthGate } from "@/components/auth/AuthGate";
 
 export const metadata: Metadata = {
   title: "NiveshDristi — educational research tool",
@@ -13,7 +14,7 @@ export default function RootLayout(
   return (
     <html lang="en">
       <body>
-        <MotionProvider><FundProvider>{children}</FundProvider></MotionProvider>
+        <MotionProvider><AuthGate><FundProvider>{children}</FundProvider></AuthGate></MotionProvider>
       </body>
     </html>
   );

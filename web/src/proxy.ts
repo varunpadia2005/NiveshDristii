@@ -17,6 +17,13 @@ function loginRedirect(request: NextRequest): NextResponse {
   return NextResponse.redirect(target);
 }
 
+function setupRedirect(request: NextRequest): NextResponse {
+  const returnTo = safeReturnPath(request.nextUrl.searchParams.get("returnTo"));
+  const target = new URL("/set-passcode", request.url);
+  if (returnTo !== "/") target.searchParams.set("returnTo", returnTo);
+  return NextResponse.redirect(target);
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if ((!pathname.startsWith("/api/") && isPublicAsset(pathname)) || pathname === "/design-preview" ||
@@ -25,7 +32,7 @@ export async function proxy(request: NextRequest) {
   }
   const directory = userDirectory();
   const configured = await isPasscodeSet(directory);
-  if (!configured) return NextResponse.next();
+  if (!configured) return pathname === "/login" ? setupRedirect(request) : NextResponse.next();
   if (pathname === "/set-passcode") return loginRedirect(request);
   if (pathname === "/login") return NextResponse.next();
   const secret = await readSessionSecret(directory);

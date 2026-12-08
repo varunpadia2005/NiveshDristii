@@ -260,3 +260,52 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.nd-lock-page { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: auto; padding: 24px; color: #f2f7f4; background: #0d1515; isolation: isolate; }
+.nd-lock-page[data-theme="light"] { color: #17332a; background: #e8f1ed; }
+.nd-lock-aurora { position: absolute; inset: -25%; z-index: -2; overflow: hidden; background: radial-gradient(ellipse at 20% 20%, #123c39 0, transparent 44%), radial-gradient(ellipse at 78% 28%, #282454 0, transparent 42%), radial-gradient(ellipse at 55% 85%, #173a35 0, transparent 48%); }
+.nd-lock-aurora::before { position: absolute; inset: 0; content: ""; background: conic-gradient(from 180deg at 50% 50%, transparent, rgb(25 136 107 / 28%), transparent, rgb(117 87 184 / 24%), transparent); animation: nd-aurora-drift 24s linear infinite; }
+.nd-lock-page[data-theme="light"] .nd-lock-aurora { opacity: .22; }
+.nd-constellation { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.nd-lock-theme { position: absolute; inset-block-start: 18px; inset-inline-end: 20px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 999px; padding: 8px 12px; color: inherit; background: rgb(10 18 18 / 42%); cursor: pointer; }
+.nd-lock-page[data-theme="light"] .nd-lock-theme { border-color: #49675b; background: #fff; }
+.nd-lock-card { --tilt-x: 0deg; --tilt-y: 0deg; width: min(100%, 420px); border: 1px solid rgb(255 255 255 / 22%); border-radius: 26px; padding: clamp(24px, 5vw, 38px); background: rgb(18 30 29 / 76%); box-shadow: 0 28px 100px rgb(0 0 0 / 36%); backdrop-filter: blur(24px); text-align: center; transform: perspective(1000px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)); transition: transform var(--motion-standard) var(--motion-ease), opacity var(--motion-standard) var(--motion-ease); }
+.nd-lock-page[data-theme="light"] .nd-lock-card { border-color: #bfd1c8; color: #17332a; background: rgb(255 255 255 / 92%); }
+.nd-lock-logo { display: grid; width: 68px; height: 68px; margin: auto; place-items: center; border: 1px solid rgb(137 228 194 / 30%); border-radius: 50%; }
+.nd-lock-logo svg { width: 54px; fill: none; stroke: #84dfbd; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nd-lock-logo svg circle:first-child { stroke-dasharray: 170; stroke-dashoffset: 170; animation: nd-logo-draw 1.6s var(--motion-ease-enter) forwards; }
+.nd-lock-logo-eye { fill: #84dfbd; stroke: none; }
+.nd-lock-brand { margin: 12px 0 0; font-weight: 750; letter-spacing: .08em; }
+.nd-lock-tagline { width: max-content; margin: 2px auto 22px; overflow: hidden; font-size: .9rem; color: #b7c9c3; transform-origin: left; animation: nd-type-in 1.4s steps(5, end) both; }
+.nd-lock-page[data-theme="light"] .nd-lock-tagline { color: #456256; }
+.nd-lock-card h1 { margin: 0 0 6px; font-size: 1.5rem; }
+.nd-lock-honesty, .nd-lock-foot, .nd-lock-help { color: #c0d0ca; font-size: .78rem; }
+.nd-lock-page[data-theme="light"] .nd-lock-honesty, .nd-lock-page[data-theme="light"] .nd-lock-foot, .nd-lock-page[data-theme="light"] .nd-lock-help { color: #405b50; }
+.nd-lock-card form { display: grid; gap: 13px; margin-top: 24px; text-align: left; }
+.nd-lock-field { position: relative; display: grid; gap: 6px; font-size: .8rem; font-weight: 650; }
+.nd-lock-field input { width: 100%; border: 1px solid rgb(186 210 199 / 45%); border-radius: 10px; padding: 12px 58px 12px 13px; color: inherit; background: rgb(0 0 0 / 18%); }
+.nd-lock-page[data-theme="light"] .nd-lock-field input { border-color: #9bb6a9; background: white; }
+.nd-lock-show { position: absolute; inset-inline-end: 8px; inset-block-end: 7px; border: 0; padding: 5px; color: inherit; background: transparent; cursor: pointer; }
+.nd-strength { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.nd-strength span { height: 4px; border-radius: 9px; background: rgb(255 255 255 / 20%); }
+.nd-strength span[data-filled="true"] { background: #69d1a4; }
+.nd-lock-help, .nd-lock-foot { margin: 0; }
+.nd-lock-warning { color: #f5c45a; font-size: .8rem; }
+.nd-lock-error { margin: 0; border-radius: 9px; padding: 9px 11px; color: #ffe4e1; background: #6b2825; font-size: .84rem; }
+.nd-lock-submit { border: 0; border-radius: 10px; padding: 12px; color: #10221a; background: #69d1a4; font-weight: 750; cursor: pointer; }
+.nd-lock-submit:disabled { opacity: .65; cursor: wait; }
+.nd-lock-foot { margin-top: 20px; line-height: 1.55; }
+.nd-lock-shake { animation: nd-shake 320ms ease-in-out; }
+.nd-lock-success { animation: nd-unlock var(--motion-slow) var(--motion-ease-enter) forwards; }
+.nd-lock-success .nd-lock-logo svg circle:first-child { stroke-dashoffset: 170; animation: nd-logo-draw var(--motion-success) var(--motion-ease-enter) forwards; }
+.nd-passcode-prompt { position: fixed; z-index: 60; inset: auto 18px 18px auto; display: flex; max-width: min(620px, calc(100vw - 36px)); align-items: center; gap: 14px; border: 1px solid var(--border-card); border-radius: 14px; padding: 12px 14px; color: var(--text-primary); background: var(--bg-card); box-shadow: var(--shadow-card); font-size: .82rem; }
+.nd-passcode-prompt a { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.nd-passcode-prompt button { border: 0; color: inherit; background: transparent; font-size: 1.2rem; cursor: pointer; }
+@keyframes nd-aurora-drift { to { transform: rotate(360deg); } }
+@keyframes nd-logo-draw { to { stroke-dashoffset: 0; } }
+@keyframes nd-type-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes nd-shake { 25% { transform: perspective(1000px) translateX(-5px); } 75% { transform: perspective(1000px) translateX(5px); } }
+@keyframes nd-unlock { to { opacity: 0; transform: perspective(1000px) scale(.92) translateY(-14px); } }
+@media (max-width: 520px) { .nd-lock-page { padding: 14px; } .nd-lock-card { padding: 26px 20px; } .nd-passcode-prompt { inset: auto 10px 90px; flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .nd-lock-aurora::before, .nd-lock-logo svg circle:first-child, .nd-lock-tagline { animation: none; transform: none; } }
+html[data-motion-visible="false"] *, html[data-motion-visible="false"] *::before, html[data-motion-visible="false"] *::after { animation-play-state: paused !important; }

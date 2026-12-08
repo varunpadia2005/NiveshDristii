@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import {
   Activity, ArrowLeftRight, BarChart3, Bell, BriefcaseBusiness, ChartNoAxesCombined,
   Flag, Globe2, LayoutDashboard, ListChecks, Moon, Newspaper, ReceiptText,
-  Scale, Search, Settings, Sparkles, Sun, Wallet, WalletCards,
+  LockKeyhole, Scale, Search, Settings, Sparkles, Sun, Wallet, WalletCards,
 } from "lucide-react";
 import { ApiError, getHealth, getOverview, searchNames,
   type FundOverview, type HealthStatus, type NameHit } from "@/lib/api";
@@ -196,6 +196,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <span className="grid size-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]" aria-label={`${personal?.user.display_name ?? "Investor"} avatar`}>
         {(personal?.user.display_name ?? "Investor").slice(0, 1).toUpperCase()}</span>
       <DataStatus health={health} />
+      <button type="button" className="nd-button" aria-label="Lock now"
+        onClick={() => window.dispatchEvent(new Event("nd-lock"))}>
+        <LockKeyhole size={17} aria-hidden="true" /><span className="sr-only">Lock now</span>
+      </button>
       {health?.market_state && <span className="hidden 2xl:inline-flex">
         <Badge tone={health.market_state === "Market closed" ? "neutral" : "positive"}>
           {health.market_state}

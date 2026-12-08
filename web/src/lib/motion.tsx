@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 export type MotionMode = "full" | "reduced" | "off";
 
 export const MOTION = {
-  duration: { fast: 120, standard: 220, slow: 480, shimmer: 1500 },
+  duration: { fast: 120, standard: 220, slow: 480, shimmer: 1500, success: 720 },
   easing: {
     standard: "cubic-bezier(0.2, 0.75, 0.25, 1)",
     enter: "cubic-bezier(0.16, 1, 0.3, 1)",
@@ -57,6 +57,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => {
     document.documentElement.dataset.motion = mode;
+    document.documentElement.dataset.motionVisible = String(visible);
     const root = document.documentElement.style;
     const scale = mode === "full" ? 1 : 0.001;
     root.setProperty("--motion-fast", `${Math.max(1, MOTION.duration.fast * scale)}ms`);
@@ -65,7 +66,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     root.setProperty("--motion-shimmer", `${Math.max(1, MOTION.duration.shimmer * scale)}ms`);
     root.setProperty("--motion-ease", MOTION.easing.standard);
     root.setProperty("--motion-ease-enter", MOTION.easing.enter);
-  }, [mode]);
+    root.setProperty("--motion-success", `${Math.max(1, MOTION.duration.success * scale)}ms`);
+  }, [mode, visible]);
   const value = useMemo<MotionValue>(() => ({
     mode,
     canAnimate: mode === "full" && visible,
