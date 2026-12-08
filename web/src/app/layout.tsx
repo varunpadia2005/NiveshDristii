@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { FundProvider } from "./providers";
+import { MotionProvider } from "@/lib/motion";
 
 export const metadata: Metadata = {
   title: "NiveshDristi — educational research tool",
@@ -12,7 +13,7 @@ export default function RootLayout(
   return (
     <html lang="en">
       <body>
-        <FundProvider>{children}</FundProvider>
+        <MotionProvider><FundProvider>{children}</FundProvider></MotionProvider>
       </body>
     </html>
   );

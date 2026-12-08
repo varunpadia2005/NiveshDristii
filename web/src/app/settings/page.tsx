@@ -7,6 +7,7 @@ import { Shell } from "@/components/shell";
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { useMotion, type MotionMode } from "@/lib/motion";
 
 const GUIDE = [
   ["Dashboard", "Private imported holdings, stored prices, local goals and rule-based status"],
@@ -20,6 +21,7 @@ const GUIDE = [
 type NamesStatus = Awaited<ReturnType<typeof getNamesStatus>>;
 
 export default function SettingsPage() {
+  const motion = useMotion();
   const { data: personal, error: personalError, loading: personalLoading,
     retry: retryPersonal } = usePersonalDashboard();
   const { fund } = useFundCtx();
@@ -51,6 +53,18 @@ export default function SettingsPage() {
     {overview?.banner && <div className="nd-state mb-3">{overview.banner}</div>}
     {overview?.rates_banner && <div className="nd-state nd-state-error mb-3">{overview.rates_banner}</div>}
     <div className="nd-page-grid">
+      <Card title="Animations" className="nd-span-6">
+        <fieldset className="nd-motion-options">
+          <legend>Motion preference</legend>
+          {(["full", "reduced", "off"] as const).map((mode: MotionMode) =>
+            <label key={mode}>
+              <input type="radio" name="motion" value={mode} checked={motion.mode === mode}
+                onChange={() => motion.setMode(mode)} />
+              <span>{mode[0].toUpperCase() + mode.slice(1)}</span>
+            </label>)}
+        </fieldset>
+        <p className="mb-0 text-sm text-[var(--text-muted)]">The initial choice follows your operating-system motion preference. This setting is stored in this browser on this device.</p>
+      </Card>
       <Card title="Data rules" className="nd-span-6">
         <p>Fund numbers come from the selected ledger and stored snapshot frames. External Explorer data is separate and never changes fund calculations.</p>
         <p className="mb-0">The dashboard endpoint is GET-only, answers only on loopback with Host and Origin checks, and reads local user files. LAN mode returns 404.</p>
