@@ -99,6 +99,11 @@ export interface PersonalDashboard {
     next_payouts: Array<{ symbol: string; date: string; source: string }>;
     label: string; fix_command: string;
   };
+  stress: { scenarios: Array<Record<string, unknown>>; label: string };
+  tax: { holdings: Array<Record<string, unknown>>; label: string; as_of: string;
+    holding_period_days: number; status: string };
+  rebalance: { class_rows: Array<Record<string, unknown>>; status: string;
+    estimated_costs: number | null; cost_status: string };
   insights: Array<Record<string, unknown>>;
   holdings: Array<{
     symbol: string; name: string | null; quantity: number | null;
@@ -112,8 +117,13 @@ export interface PersonalDashboard {
   }>;
 }
 
-export function getPersonalDashboard(portfolio?: string, signal?: AbortSignal): Promise<PersonalDashboard> {
-  const query = portfolio ? `?${new URLSearchParams({ portfolio })}` : "";
+export function getPersonalDashboard(
+  portfolio?: string, signal?: AbortSignal, customShockPct?: number,
+): Promise<PersonalDashboard> {
+  const params = new URLSearchParams();
+  if (portfolio) params.set("portfolio", portfolio);
+  if (customShockPct !== undefined) params.set("custom_shock_pct", String(customShockPct));
+  const query = params.size ? `?${params}` : "";
   return getJson(`portfolio/dashboard${query}`, signal);
 }
 
