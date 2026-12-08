@@ -4,8 +4,18 @@ export interface MarketFormatProfile {
   digit_grouping: string;
 }
 
+let marketFormatProfile: MarketFormatProfile | null = null;
+
+export function setMarketFormatProfile(profile: MarketFormatProfile | null): void {
+  marketFormatProfile = profile;
+}
+
+function profileOrCurrent(profile?: MarketFormatProfile | null): MarketFormatProfile | null {
+  return profile ?? marketFormatProfile;
+}
+
 function locale(profile?: MarketFormatProfile | null): string {
-  return profile?.digit_grouping === "indian" ? "en-IN" : "en-US";
+  return profileOrCurrent(profile)?.digit_grouping === "indian" ? "en-IN" : "en-US";
 }
 
 export function formatNumber(
@@ -22,9 +32,10 @@ export function formatMoney(
   profile?: MarketFormatProfile | null,
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "n/a";
-  if (!profile?.currency_code) return formatNumber(value, profile, 2);
+  const selected = profileOrCurrent(profile);
+  if (!selected?.currency_code) return formatNumber(value, selected, 2);
   return new Intl.NumberFormat(locale(profile), {
-    style: "currency", currency: profile.currency_code, maximumFractionDigits: 2,
+    style: "currency", currency: selected.currency_code, maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -33,9 +44,10 @@ export function formatCompactMoney(
   profile?: MarketFormatProfile | null,
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "n/a";
-  if (!profile?.currency_code) return formatNumber(value, profile, 1);
+  const selected = profileOrCurrent(profile);
+  if (!selected?.currency_code) return formatNumber(value, selected, 1);
   return new Intl.NumberFormat(locale(profile), {
-    style: "currency", currency: profile.currency_code, notation: "compact",
+    style: "currency", currency: selected.currency_code, notation: "compact",
     maximumFractionDigits: 1,
   }).format(value);
 }
@@ -48,11 +60,14 @@ export function formatSignedPercent(value: number | null | undefined): string {
 export function formatMarketDate(
   value: string | null | undefined,
   profile?: MarketFormatProfile | null,
+  includeTime = true,
 ): string {
   if (!value) return "n/a";
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "n/a";
+  const selected = profileOrCurrent(profile);
   return new Intl.DateTimeFormat(locale(profile), {
-    dateStyle: "medium", timeStyle: "short", timeZone: profile?.timezone || "UTC",
+    dateStyle: "medium", ...(includeTime ? { timeStyle: "short" as const } : {}),
+    timeZone: selected?.timezone || "UTC",
   }).format(date);
 }

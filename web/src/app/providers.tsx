@@ -6,7 +6,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { getSettings, listFunds } from "@/lib/api";
-import type { MarketFormatProfile } from "@/lib/format";
+import { setMarketFormatProfile, type MarketFormatProfile } from "@/lib/format";
 
 const Ctx = createContext<{ fund: string | null;
                             setFund: (f: string) => void;
@@ -53,8 +53,10 @@ export function FundProvider({ children }: { children: React.ReactNode }) {
     return () => { if (timer) clearTimeout(timer); };
   }, [reloadTick]);
   useEffect(() => {
-    getSettings().then((settings) => setMarketProfile(settings.market_labels))
-      .catch(() => setMarketProfile(null));
+    getSettings().then((settings) => {
+      setMarketFormatProfile(settings.market_labels);
+      setMarketProfile(settings.market_labels);
+    }).catch(() => { setMarketFormatProfile(null); setMarketProfile(null); });
   }, []);
   return (
     <Ctx.Provider value={{
