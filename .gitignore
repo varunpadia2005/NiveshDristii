@@ -35,6 +35,10 @@ personal_data/
 /goals.json
 /manual_prices.json
 /asset_class_mapping.json
+auth.json
+session.secret
+auth-lockout.json
+.auth-setup.lock
 
 # Logs
 *.log
