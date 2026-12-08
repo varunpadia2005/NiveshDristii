@@ -45,3 +45,30 @@ Every personal-analysis screen carries this notice:
 
 > Educational analysis from transparent rules, not SEBI-registered investment
 > advice. Past data does not predict returns. Verify before acting.
+
+## Web presentation
+
+The Next.js application is a read-only companion to the local Streamlit
+portfolio app. Its routes are `/` (dashboard), `/market`, `/screener`,
+`/explorer`, `/stock/[symbol]`, `/watchlist`, `/holdings`, `/orders`,
+`/trades`, `/pnl`, `/paper`, `/signals`, `/backtest`, and `/settings`.
+Paper and ledger routes display simulated records; they do not submit
+orders or change a fund.
+
+`web/src/app/globals.css` owns the light and dark theme tokens, spacing,
+contrast, responsive layout and reduced-motion behavior. The shared
+`web/src/components/ui.tsx` components provide cards, stats, badges, signed
+price changes, sortable tables, skeletons, empty/error states and tabs.
+`web/src/components/shell.tsx` provides navigation, theme control, company
+search, market/data status and the simulated-ledger banner. Screens use
+`web/src/lib/format.ts` for profile-driven currency, number, percentage and
+date formatting; the API settings response supplies currency, timezone and
+digit grouping. Missing or unavailable source values remain `n/a` or
+“not available.”
+
+Market, Screener, Explorer, Stock and Watchlist display stored market or
+third-party data with source/status labels. The dashboard and ledger views
+read the selected fund's stored snapshots. They do not combine external
+Explorer data with fund calculations. The browser app has no personal
+holdings import/read route; the My Portfolio card links to the local
+Streamlit interface.
