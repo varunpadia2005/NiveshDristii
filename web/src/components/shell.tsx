@@ -96,6 +96,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { fund } = useFundCtx();
   const { error } = useOverview(fund);
+  const paperMode = ["/holdings", "/orders", "/trades", "/pnl", "/paper"]
+    .some((path) => pathname === path || pathname.startsWith(`${path}/`));
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<NameHit[]>([]);
@@ -153,6 +155,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <p className="mt-6 px-3 text-xs text-[var(--text-muted)]">Educational research only · stored data</p>
       </aside>
       <main className="nd-main">
+        {paperMode && <div className="nd-paper-banner" role="status">
+          SIMULATED / PAPER · Ledger display only; not brokerage holdings or orders.
+        </div>}
         {error && <ErrorState message={`${error.error}. ${error.hint}`} />}
         {children}
       </main>

@@ -1,110 +1,67 @@
 "use client";
 
-// P20-WEB S3d: Holdings — table with weight bars, colored P&L with
-// arrows, totals. Ledger-derived numbers only.
 import { useEffect, useState } from "react";
-import { getHoldings, fmtMoney, HoldingsView } from "@/lib/api";
+import { getHoldings, type HoldingsView } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
-import { ApiErrorBanner } from "@/app/providers";
 import { useLiveQuotes } from "@/lib/useLiveQuotes";
+import { formatMoney, formatNumber, formatSignedPercent } from "@/lib/format";
+import { Badge, Card, DataTable, EmptyState, ErrorState, PriceChange,
+  Skeleton, Stat, type DataColumn } from "@/components/ui";
 
-function displayName(symbol: string) {
-  const m = symbol.match(/^SYN0*(\d+)$/);
-  return m ? `Synthetic Co ${m[1]} (demo)` : symbol;
-}
-
-function HoldingsInner() {
-  const { fund } = useFundCtx();
-  const [h, setH] = useState<HoldingsView | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!fund) return;
-    getHoldings(fund).then(setH).catch(
-      (e) => setErr(`${e.error} — ${e.hint}`));
-  }, [fund]);
-  const live = useLiveQuotes((h?.rows ?? []).slice(0, 50).map((row) => row.symbol));
-  const quotes = new Map((live.data?.quotes ?? []).map((row) => [row.symbol, row]));
-  return (
-    <Shell>
-      <ApiErrorBanner />
-      <h1 className="text-xl font-semibold mb-1">Holdings</h1>
-      <p className="text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-        Paper / simulated holdings. Ledger values are historical; the live
-        mark is display only and never changes the fund.
-      </p>
-      {err && <div className="nd-badge-neg">{err}</div>}
-      {!h ? (
-        <div className="nd-card p-6 animate-pulse text-sm">Loading…</div>
-      ) : h.rows.length === 0 ? (
-        <div className="nd-card p-4 text-sm">no holdings recorded</div>
-      ) : (
-        <>
-          <div className="nd-card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr style={{ color: "var(--text-muted)" }}>
-                  {["Name", "Ticker", "Qty", "Avg cost", "Last price",
-                    "Value", "Unrealised P&L", "Weight", "Live mark"].map((c) => (
-                    <th key={c} className="text-left px-3 py-2">{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {h.rows.map((r) => (
-                  <tr key={r.symbol} className="border-t"
-                    style={{ borderColor: "var(--border-card)" }}>
-                    <td className="px-3 py-2">{displayName(r.symbol)} *</td>
-                    <td className="px-3 py-2">{r.symbol}</td>
-                    <td className="px-3 py-2">
-                      {r.quantity.toLocaleString()}</td>
-                    <td className="px-3 py-2">
-                      {r.avg_cost ? fmtMoney(r.avg_cost) : "—"}</td>
-                    <td className="px-3 py-2">{fmtMoney(r.last_close)}</td>
-                    <td className="px-3 py-2">{fmtMoney(r.value)}</td>
-                    <td className="px-3 py-2">
-                      {r.pnl_amount === null
-                        ? "n/a (no avg cost recorded)"
-                        : <span className={r.pnl_amount >= 0
-                          ? "nd-badge-pos" : "nd-badge-neg"}>
-                          {r.pnl_amount >= 0 ? "▲ up" : "▼ down"}{" "}
-                          {fmtMoney(r.pnl_amount)} ({fmtPct(r.pnl_pct)})
-                        </span>}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="w-24 h-2 rounded-full inline-block align-middle"
-                        style={{ background: "var(--border-card)" }}>
-                        <div className="h-full rounded-full"
-                          style={{ width: `${r.weight_pct ?? 0}%`,
-                                   background: "var(--accent)" }} />
-                      </div>{" "}
-                      {(r.weight_pct ?? 0).toFixed(1)}%
-                    </td>
-                    <td className="px-3 py-2">
-                      {quotes.get(r.symbol)?.last == null ? "not available"
-                        : `${fmtMoney(quotes.get(r.symbol)?.last ?? null)} × ${r.quantity} = ${fmtMoney((quotes.get(r.symbol)?.last ?? 0) * r.quantity)}`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="text-xs mt-2"
-            style={{ color: "var(--text-muted)" }}>
-            {fund === "demo_synthetic" ? "* synthetic demo data · " : ""}
-            Total ledger value: {fmtMoney(h.total_value)} · as-of: {h.as_of}
-            {live.data?.source ? ` · live mark: ${live.data.source}` : ""}
-          </div>
-        </>
-      )}
-    </Shell>
-  );
-}
-
-function fmtPct(v: number | null | undefined) {
-  return v === null || v === undefined ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
-}
+type Holding = HoldingsView["rows"][number] & { livePrice?: number | null };
+const COLUMNS: DataColumn<Holding>[] = [
+  { key: "symbol", label: "Holding", value: (row) => row.symbol,
+    render: (row) => <span><strong>{row.symbol}</strong><small className="ml-2 text-[var(--text-muted)]">{/^SYN\d+$/.test(row.symbol) ? "SYNTHETIC DEMO" : ""}</small></span> },
+  { key: "quantity", label: "Quantity", numeric: true, value: (row) => row.quantity,
+    render: (row) => formatNumber(row.quantity) },
+  { key: "avg_cost", label: "Average cost", numeric: true, value: (row) => row.avg_cost,
+    render: (row) => formatMoney(row.avg_cost) },
+  { key: "last_close", label: "Last close", numeric: true, value: (row) => row.last_close,
+    render: (row) => formatMoney(row.last_close) },
+  { key: "value", label: "Ledger value", numeric: true, value: (row) => row.value,
+    render: (row) => formatMoney(row.value) },
+  { key: "pnl", label: "Unrealised P&L", numeric: true, value: (row) => row.pnl_amount,
+    render: (row) => <span><PriceChange value={row.pnl_pct}>{formatSignedPercent(row.pnl_pct)}</PriceChange><br />{formatMoney(row.pnl_amount)}</span> },
+  { key: "weight", label: "Weight", numeric: true, value: (row) => row.weight_pct,
+    render: (row) => <span>{formatNumber(row.weight_pct)}%</span> },
+  { key: "live", label: "Live mark (display only)", numeric: true,
+    value: (row) => row.livePrice, render: (row) => row.livePrice == null
+      ? <Badge tone="warning">n/a</Badge> : formatMoney(row.livePrice) },
+];
 
 export default function HoldingsPage() {
-  return <HoldingsInner />;
+  const { fund } = useFundCtx();
+  const [holdings, setHoldings] = useState<HoldingsView | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!fund) return;
+    let active = true;
+    getHoldings(fund).then((result) => { if (active) { setHoldings(result); setError(""); } })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [fund, retry]);
+  const quotes = useLiveQuotes((holdings?.rows ?? []).slice(0, 50).map((row) => row.symbol));
+  const rows = (holdings?.rows ?? []).map((row) => ({ ...row,
+    livePrice: quotes.data?.quotes.find((quote) => quote.symbol === row.symbol)?.last ?? null }));
+  return <Shell>
+    <div className="nd-page-heading"><div><h1>Holdings</h1>
+      <p>Ledger values remain historical; live marks are display only.</p></div>
+      <Badge tone="warning">SIMULATED / PAPER</Badge></div>
+    {error && <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} />}
+    {!holdings && !error && <Card><Skeleton rows={7} /></Card>}
+    {holdings && <>
+      <section className="nd-page-grid mb-4">
+        <Card className="nd-span-4"><Stat label="Ledger total" value={formatMoney(holdings.total_value)} detail={`As of ${holdings.as_of ?? "n/a"}`} /></Card>
+        <Card className="nd-span-4"><Stat label="Positions" value={holdings.rows.length} /></Card>
+        <Card className="nd-span-4"><Stat label="Live quote snapshot" value={quotes.data?.freshness_label ?? "not available"} detail="Does not update fund calculations" /></Card>
+      </section>
+      <Card title="Positions">
+        {rows.length ? <DataTable rows={rows} columns={COLUMNS} rowKey={(row) => row.symbol} /> :
+          <EmptyState title="No holdings recorded" detail="The selected paper ledger has no open holdings." />}
+        <p className="mb-0 mt-3 text-xs text-[var(--text-muted)]">{quotes.data?.source ?? "Live marks not available"}</p>
+      </Card>
+    </>}
+  </Shell>;
 }
