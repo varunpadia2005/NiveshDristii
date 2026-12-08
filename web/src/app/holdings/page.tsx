@@ -7,6 +7,7 @@ import { getHoldings, fmtMoney, HoldingsView } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
 import { ApiErrorBanner } from "@/app/providers";
+import { useLiveQuotes } from "@/lib/useLiveQuotes";
 
 function displayName(symbol: string) {
   const m = symbol.match(/^SYN0*(\d+)$/);
@@ -22,12 +23,15 @@ function HoldingsInner() {
     getHoldings(fund).then(setH).catch(
       (e) => setErr(`${e.error} — ${e.hint}`));
   }, [fund]);
+  const live = useLiveQuotes((h?.rows ?? []).slice(0, 50).map((row) => row.symbol));
+  const quotes = new Map((live.data?.quotes ?? []).map((row) => [row.symbol, row]));
   return (
     <Shell>
       <ApiErrorBanner />
       <h1 className="text-xl font-semibold mb-1">Holdings</h1>
       <p className="text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-        every number from the ledger and stored snapshots — no estimates
+        Paper / simulated holdings. Ledger values are historical; the live
+        mark is display only and never changes the fund.
       </p>
       {err && <div className="nd-badge-neg">{err}</div>}
       {!h ? (
@@ -41,7 +45,7 @@ function HoldingsInner() {
               <thead>
                 <tr style={{ color: "var(--text-muted)" }}>
                   {["Name", "Ticker", "Qty", "Avg cost", "Last price",
-                    "Value", "Unrealised P&L", "Weight"].map((c) => (
+                    "Value", "Unrealised P&L", "Weight", "Live mark"].map((c) => (
                     <th key={c} className="text-left px-3 py-2">{c}</th>
                   ))}
                 </tr>
@@ -76,6 +80,10 @@ function HoldingsInner() {
                       </div>{" "}
                       {(r.weight_pct ?? 0).toFixed(1)}%
                     </td>
+                    <td className="px-3 py-2">
+                      {quotes.get(r.symbol)?.last == null ? "not available"
+                        : `${fmtMoney(quotes.get(r.symbol)?.last ?? null)} × ${r.quantity} = ${fmtMoney((quotes.get(r.symbol)?.last ?? 0) * r.quantity)}`}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -83,8 +91,9 @@ function HoldingsInner() {
           </div>
           <div className="text-xs mt-2"
             style={{ color: "var(--text-muted)" }}>
-            * synthetic demo data · Total value: {fmtMoney(h.total_value)} ·
-            as-of: {h.as_of}
+            {fund === "demo_synthetic" ? "* synthetic demo data · " : ""}
+            Total ledger value: {fmtMoney(h.total_value)} · as-of: {h.as_of}
+            {live.data?.source ? ` · live mark: ${live.data.source}` : ""}
           </div>
         </>
       )}
