@@ -198,7 +198,17 @@ def fetch_history(symbol: str, period: str = "1Y",
     This is the ONLY function that contacts yfinance, and only when
     the user explicitly calls it (CLI command or Explorer Load button).
     """
-    safe = validate_symbol(symbol)
+    requested = (symbol or "").strip().upper()
+    if requested == "^NSEI":
+        safe = requested
+        provider_symbol = requested
+    elif requested.endswith((".NS", ".BO")):
+        suffix = requested[-3:]
+        safe = f"{validate_symbol(requested[:-3])}{suffix}"
+        provider_symbol = safe
+    else:
+        safe = validate_symbol(requested)
+        provider_symbol = f"{safe}.NS"
     if period not in _PERIOD_DAYS:
         raise ExploreError(400, f"unknown period: {period!r}",
                            "use 1M, 3M, 6M, 1Y, 5Y or max")
@@ -209,12 +219,10 @@ def fetch_history(symbol: str, period: str = "1Y",
         cached = _read_cache(target, safe)
         if cached and cached["cache_fresh"]:
             return _result(cached["bars"], safe, cached["meta"],
-                           True, cached["cache_age_s"])
+                           True, cached["cache_age_s"], target)
 
     _check_rate_limit()
     start, end = _period_dates(period)
-    provider_symbol = f"{safe}.NS"
-
     # fetch via the YFinanceClient lazy-import seam
     try:
         import yfinance as yf  # optional 'data' extra
@@ -277,13 +285,16 @@ def fetch_history(symbol: str, period: str = "1Y",
     meta = {"symbol": safe, "provider_symbol": provider_symbol,
             "fetched_at": fetched_at, "rows": len(bars),
             "first_date": bars[0]["date"], "last_date": bars[-1]["date"]}
-    return _result(bars, safe, meta, False, 0)
+    return _result(bars, safe, meta, False, 0, target)
 
 
 def _result(bars: list[dict], symbol: str, meta: dict, from_cache: bool,
-            cache_age_s: float) -> dict:
+            cache_age_s: float, store: Path | None = None) -> dict:
+    from niveshdristi.explore.bulk import read_fundamentals
+
     return {"bars": bars, "meta": {**meta, "symbol": symbol},
             "banner": BANNER, "source": "yfinance (unverified)",
+            "fundamentals": read_fundamentals(symbol, store or explore_dir()),
             "from_cache": from_cache, "cache_age_s": cache_age_s}
 
 
