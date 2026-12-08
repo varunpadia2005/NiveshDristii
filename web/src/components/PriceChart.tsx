@@ -25,6 +25,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { getIntraday } from "@/lib/api";
+import { formatMarketDate, formatMoney, formatNumber, type MarketFormatProfile } from "@/lib/format";
 
 export interface ChartBar {
   date: string; // YYYY-MM-DD for daily, ISO timestamp for intraday
@@ -52,10 +53,8 @@ function toUtc(date: string): UTCTimestamp {
   return Math.floor(new Date(value).getTime() / 1000) as UTCTimestamp;
 }
 
-function fmtDate(date: string): string {
-  return date.length === 10 ? date : new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
-  }).format(new Date(date));
+function fmtDate(date: string, profile?: MarketFormatProfile | null): string {
+  return formatMarketDate(date, profile, date.length !== 10);
 }
 
 function fmtChange(v: number | null): string {
@@ -76,6 +75,7 @@ function themeColors(dark: boolean) {
 export interface PriceChartProps {
   bars: ChartBar[];
   currencyCode?: string;
+  marketProfile?: MarketFormatProfile | null;
   dark: boolean;
   /** localStorage key suffix for the mode toggle (per user) */
   storageKey?: string;
@@ -83,7 +83,7 @@ export interface PriceChartProps {
 }
 
 export default function PriceChart(
-  { bars, currencyCode = "", dark, storageKey = "default",
+  { bars, currencyCode = "", marketProfile, dark, storageKey = "default",
     ariaLabel = "price chart" }: PriceChartProps,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -171,10 +171,10 @@ export default function PriceChart(
 
   const fmtMoney = (v: number | null | undefined) =>
     v === null || v === undefined
-      ? "—"
-      : `${v.toLocaleString(undefined, { minimumFractionDigits: 2,
-          maximumFractionDigits: 2 })}${currencyCode
-          ? ` ${currencyCode}` : ""}`;
+      ? "n/a"
+      : currencyCode
+        ? formatMoney(v, marketProfile ? { ...marketProfile, currency_code: currencyCode } : null)
+        : formatNumber(v, marketProfile);
 
   // build the chart once; update on mode/theme/data changes
   useEffect(() => {
@@ -218,7 +218,7 @@ export default function PriceChart(
         ? bar.close - prev.close : null;
       const pct = prev && prev.close
         ? (bar.close - prev.close) / prev.close * 100 : null;
-      setHover({ date: fmtDate(bar.date), open: bar.open ?? null,
+      setHover({ date: fmtDate(bar.date, marketProfile), open: bar.open ?? null,
                  high: bar.high ?? null, low: bar.low ?? null,
                  close: bar.close, volume: bar.volume ?? null,
                  change, pct });
@@ -400,7 +400,7 @@ export default function PriceChart(
               O {fmtMoney(hover.open)} · H {fmtMoney(hover.high)} · L{" "}
               {fmtMoney(hover.low)} · C {fmtMoney(hover.close)}
               {hover.volume !== null && <> · vol{" "}
-                {hover.volume.toLocaleString()}</>}
+                {formatNumber(hover.volume, marketProfile, 0)}</>}
             </div>
           )}
           {modeEffective === "line" && (

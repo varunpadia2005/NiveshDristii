@@ -116,7 +116,7 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
 .nd-state code { max-width: 100%; overflow-wrap: anywhere; color: var(--accent); }
 .nd-state-error { border-color: var(--neg); }
 .nd-button { min-height: 40px; border: 1px solid var(--border-card); border-radius: var(--radius-control); padding: 8px 14px; background: var(--bg-card); color: var(--text-primary); cursor: pointer; }
-.nd-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border-card); }
+.nd-tabs { position: sticky; top: 68px; z-index: 10; display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border-card); background: var(--bg-primary); }
 .nd-tabs button { flex: 0 0 auto; border: 0; border-bottom: 2px solid transparent; padding: 11px 14px; background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
 .nd-tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 .nd-page-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
@@ -126,6 +126,8 @@ button, a, select, input { -webkit-tap-highlight-color: transparent; }
 .nd-status-popover { position: absolute; inset: calc(100% + 10px) 0 auto auto; z-index: 40; width: min(340px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--border-card); border-radius: 14px; background: var(--bg-card); box-shadow: var(--shadow-card); font-size: .78rem; }
 .nd-status-popover p { margin: 5px 0; }
 .nd-paper-banner { margin-bottom: 16px; border: 1px solid var(--caution); border-radius: 12px; padding: 10px 14px; background: var(--caution-bg); color: var(--caution); font-size: .78rem; font-weight: 750; letter-spacing: .06em; }
+.nd-range-track { position: relative; height: 7px; margin-top: 12px; border-radius: 9px; background: var(--border-card); }
+.nd-range-track span { position: absolute; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); border: 3px solid var(--bg-card); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .nd-field { display: grid; gap: 6px; margin-bottom: 12px; color: var(--text-secondary); font-size: .78rem; font-weight: 600; }
 .nd-field input, .nd-field select, .nd-filter-range input, .nd-check input, .nd-field + input, .nd-field ~ input { min-width: 0; min-height: 38px; border: 1px solid var(--border-card); border-radius: var(--radius-control); padding: 7px 9px; background: var(--bg-primary); color: var(--text-primary); }
 .nd-filter-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; margin: 0 0 10px; border: 0; padding: 0; }
