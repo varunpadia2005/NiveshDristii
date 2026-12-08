@@ -171,11 +171,13 @@ def test_dashboard_calculates_value_asset_class_and_dividend(tmp_path):
     assert result["user"]["display_name"] == "Test Investor"
     assert result["settings"]["cash_balance"] == 30
     assert result["settings"]["risk_free_rate_annual_pct"] == 4
+    assert result["settings"]["settings_file"] == "settings.json"
     assert result["settings"]["manual_prices_file"] == "manual_prices.json"
     assert result["kpis"]["total_value"] == 260.4
     assert result["kpis"]["today_change"] == pytest.approx(38.4)
     assert result["kpis"]["cost_return_pct"] == pytest.approx((230.4 / 180 - 1) * 100)
     assert result["holdings"][0]["asset_class"] == "Large cap"
+    assert result["holdings"][0]["sparkline"] == [100, 120, 96, 96, 115.2]
     assert result["allocation"]["classes"][0]["actual"] == pytest.approx(230.4 / 260.4 * 100)
     assert result["allocation"]["classes"][0]["drift_pp"] == pytest.approx(
         230.4 / 260.4 * 100 - 100

@@ -14,6 +14,7 @@ import { useFundCtx } from "@/app/providers";
 import { Badge, ErrorState } from "@/components/ui";
 import { Drawer } from "@/components/portfolio";
 import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
+import { formatMarketDate } from "@/lib/format";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -141,12 +142,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => {
     if (!query.trim()) { setHits([]); return; }
+    const normalized = query.trim().toLowerCase();
+    const localHits = (personal?.holdings ?? []).filter((row) =>
+      row.symbol.toLowerCase().includes(normalized) ||
+      (row.name ?? "").toLowerCase().includes(normalized),
+    ).map((row) => ({
+      ticker: row.symbol, name: row.name ?? row.symbol,
+      exchange: "LOCAL", source: "personal portfolio",
+    }));
     const controller = new AbortController();
     const timer = setTimeout(() => searchNames(query.trim(), 10, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setHits(result.results); })
-      .catch(() => { if (!controller.signal.aborted) setHits([]); }), 180);
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const merged = [...localHits, ...result.results.filter((remote) =>
+          !localHits.some((local) => local.ticker === remote.ticker))];
+        setHits(merged.slice(0, 10));
+      })
+      .catch(() => { if (!controller.signal.aborted) setHits(localHits); }), 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, personal]);
   const notificationProblem = !health || health.feed.state !== "running recently" ||
     Boolean(health.feed.last_error) || Boolean(personal?.insights.length);
   return <div className="min-h-screen">
@@ -223,6 +237,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </nav>
     <Drawer title="Import holdings" open={importOpen} onClose={() => setImportOpen(false)}>
       <p>Preview the local file before importing. The web API does not upload or write personal holdings.</p>
+      {personal?.portfolio.name && <div className="nd-state mb-4">
+        <strong>{personal.portfolio.name} · {personal.portfolio.freshness}</strong>
+        <p>Source file: {personal.portfolio.source_file ?? "not available"} · {personal.portfolio.row_count} rows</p>
+        <p>Imported: {formatMarketDate(personal.portfolio.imported_at)}</p>
+        <p>Market data {personal.portfolio.updated_seconds_ago === null
+          ? "age unavailable" : `updated ${personal.portfolio.updated_seconds_ago}s ago`}</p>
+      </div>}
       <h3 className="font-semibold">Preview command</h3>
       <pre className="nd-command">python -m niveshdristi portfolio import "&lt;path-to-your-holdings.csv&gt;" --preview</pre>
       <h3 className="font-semibold">Open the local uploader</h3>

@@ -69,7 +69,7 @@ export interface PersonalDashboard {
     ltcg_tax_rate_pct: number | null; short_term_tax_rate_pct: number | null;
     asset_class_targets: Record<string, unknown>;
     asset_class_drift_tolerance_pct: number | null;
-    manual_prices_file: string; analysis_policy_file: string; goals_file: string;
+    settings_file: string; manual_prices_file: string; analysis_policy_file: string; goals_file: string;
     asset_class_mapping_file: string;
   };
   benchmark_symbol: string;
@@ -114,9 +114,15 @@ export interface PersonalDashboard {
   rebalance: { class_rows: Array<Record<string, unknown>>; status: string;
     estimated_costs: number | null; cost_status: string };
   insights: Array<Record<string, unknown>>;
+  analysis: {
+    actions: Array<Record<string, unknown>>;
+    triggers: Array<Record<string, unknown>>;
+    swap_candidates: Array<Record<string, unknown>>;
+  };
   holdings: Array<{
     symbol: string; name: string | null; quantity: number | null;
     avg_cost: number | null; price: number | null; value: number | null;
+    sparkline: number[];
     gain: number | null; gain_pct: number | null; weight_pct: number | null;
     daily_change: number | null; asset_class: string | null;
     asset_class_reason: string | null; price_source: string;

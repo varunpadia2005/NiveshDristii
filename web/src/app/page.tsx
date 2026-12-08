@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
-import { AllocationDonut, PortfolioCompareChart, PortfolioKpi, ScoreRing, WeightBars } from "@/components/portfolio";
-import { Badge, Card, EmptyState, ErrorState, PriceChange, Skeleton } from "@/components/ui";
+import { AllocationDonut, Drawer, PortfolioCompareChart, PortfolioKpi, ScoreRing, WeightBars } from "@/components/portfolio";
+import { Badge, Card, EmptyState, ErrorState, PriceChange, Skeleton, Sparkline } from "@/components/ui";
 import { ApiError, getPersonalDashboard, type PersonalDashboard } from "@/lib/api";
 import { formatMarketDate, formatMoney, formatNumber, formatSignedPercent } from "@/lib/format";
 import { Shell } from "@/components/shell";
@@ -28,6 +28,7 @@ export default function DashboardPage() {
   const [range, setRange] = useState<Range>("1Y");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
+  const [reviewSymbol, setReviewSymbol] = useState("");
   const load = useCallback((portfolio = selected) => {
     const controller = new AbortController();
     setBusy(true);
@@ -69,6 +70,10 @@ export default function DashboardPage() {
   const benchmarkValues = chartRows.map((row) => row.benchmark);
   const changePct = data?.kpis.total_value && data.kpis.today_change !== null
     ? data.kpis.today_change / (data.kpis.total_value - data.kpis.today_change) * 100 : null;
+  const reviewRow = data?.holdings.find((row) => row.symbol === reviewSymbol);
+  const reviewActions = data?.analysis.actions.filter((row) => row.symbol === reviewSymbol) ?? [];
+  const reviewTriggers = data?.analysis.triggers.filter((row) => row.symbol === reviewSymbol) ?? [];
+  const reviewTax = data?.tax.holdings.find((row) => row.symbol === reviewSymbol);
 
   return <Shell>
     <ApiErrorBanner />
@@ -197,16 +202,21 @@ export default function DashboardPage() {
         </Card>
         <Card title={`Current Holdings (${data.holdings.filter((row) => row.quantity !== null).length} assets)`} className="nd-dashboard-span-2">
           {data.holdings.length ? <div className="nd-table-scroll"><table className="nd-table">
-            <thead><tr>{["Asset", "Allocation", "Shares", "Average cost", "Price", "Value", "Return", "Source"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+            <thead><tr>{["Asset", "Allocation", "Shares", "Average cost", "Price", "Value", "Return", "Trend", "Source", "Review"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
             <tbody>{data.holdings.map((row) => <tr key={row.symbol}>
               <td><span className="nd-letter-avatar" aria-hidden="true">{row.symbol.slice(0, 1)}</span>{" "}
                 <strong>{row.name ?? row.symbol}</strong><br /><small>{row.symbol}</small></td>
               <td>{row.weight_pct === null ? "n/a" : `${formatNumber(row.weight_pct)}%`}</td>
               <td>{formatNumber(row.quantity)}</td><td>{formatMoney(row.avg_cost)}</td><td>{formatMoney(row.price)}</td>
-              <td>{formatMoney(row.value)}</td><td><PriceChange value={row.gain_pct}>{formatSignedPercent(row.gain_pct)}</PriceChange></td>
+              <td>{formatMoney(row.value)}</td><td><PriceChange value={row.gain_pct}>{formatMoney(row.gain)} · {formatSignedPercent(row.gain_pct)}</PriceChange></td>
+              <td><Sparkline values={row.sparkline} label={`${row.symbol} stored price trend`} /></td>
               <td><Badge tone={row.freshness === "LIVE" ? "positive" : "warning"}>{row.freshness}</Badge>
                 <div className="text-xs">{row.price_source}{row.manual_price_age_days !== null ? ` · ${row.manual_price_age_days}d old` : ""}</div>
                 {row.as_of && <small>{formatMarketDate(row.as_of)}</small>}</td>
+              <td><button type="button" className="nd-button" onClick={() => setReviewSymbol(row.symbol)}>Review</button>
+                <details><summary aria-label={`More details for ${row.symbol}`}>···</summary>
+                  <p>{row.asset_class ?? "Unmapped class"} · {row.asset_class_reason ?? "no mapping reason"}</p>
+                  <p>{row.source}</p></details></td>
             </tr>)}</tbody>
           </table></div> : <EmptyState title="No priced holdings" detail="Import holdings and store prices to populate this table." command={data.fix_command} />}
         </Card>
@@ -217,6 +227,20 @@ export default function DashboardPage() {
         <Link className="nd-button no-underline" href="/dividends">Dividend calendar</Link>
       </div>
       <p className="mt-4 text-xs text-[var(--text-muted)]">Source: {data.source}. Yahoo Finance data is unverified and possibly delayed. Missing values are not estimated.</p>
+      <Drawer title={`Review ${reviewSymbol}`} open={Boolean(reviewRow)} onClose={() => setReviewSymbol("")}>
+        {reviewRow && <>
+          <p>{reviewRow.name ?? reviewRow.symbol} · {reviewRow.symbol}</p>
+          <p>Value {formatMoney(reviewRow.value)} · gain/loss {formatMoney(reviewRow.gain)} ({formatSignedPercent(reviewRow.gain_pct)})</p>
+          <h3 className="font-semibold">Rule actions</h3>
+          {reviewActions.length ? reviewActions.map((item, index) => <p key={index}>{objectText(item.action)} · {objectText(item.reason)}</p>) : <p>No action rule fired for this holding.</p>}
+          <h3 className="font-semibold">User triggers</h3>
+          {reviewTriggers.length ? reviewTriggers.map((item, index) => <pre key={index} className="nd-command">{JSON.stringify(item, null, 2)}</pre>) : <p>No crossed user trigger for this holding.</p>}
+          <h3 className="font-semibold">Tax note</h3>
+          <p>{reviewTax ? `${objectText(reviewTax.term)} · ${objectText(reviewTax.status)}` : "n/a, import purchase dates"}</p>
+          <h3 className="font-semibold">Swap candidates</h3>
+          <p>{data.analysis.swap_candidates.length ? "Configured candidates are ranked by current weight in local policy." : "n/a; no candidates configured in local policy."}</p>
+        </>}
+      </Drawer>
     </>}
   </Shell>;
 }

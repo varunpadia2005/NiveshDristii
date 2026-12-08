@@ -464,6 +464,7 @@ def build_dashboard(
             "quantity": quantity,
             "avg_cost": cost,
             "price": price,
+            "sparkline": [float(bar["close"]) for bar in bars[-30:]],
             "value": value,
             "cost_value": cost_value,
             "gain": value - cost_value if value is not None and cost_value is not None else None,
@@ -844,6 +845,7 @@ def build_dashboard(
             "asset_class_drift_tolerance_pct": _number(
                 policy.get("asset_class_drift_tolerance_pct")
             ),
+            "settings_file": "settings.json",
             "manual_prices_file": "manual_prices.json",
             "analysis_policy_file": "analysis_policy.json",
             "goals_file": "goals.json",
@@ -938,6 +940,11 @@ def build_dashboard(
             else "estimate only",
         },
         "insights": insights,
+        "analysis": {
+            "actions": analysis.get("actions", []),
+            "triggers": analysis.get("triggers", []),
+            "swap_candidates": analysis.get("swap_candidates", []),
+        },
         "rebalance": {
             "class_rows": rebalance_rows,
             "status": "what-if only; no execution",

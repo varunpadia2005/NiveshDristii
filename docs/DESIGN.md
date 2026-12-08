@@ -4,9 +4,12 @@
 
 - Fund, paper, engine, backtest, and simulated snapshots remain unchanged.
 - Personal holdings are imported from a local CSV and saved below
-  `%LOCALAPPDATA%\NiveshDristi\user` (or `NDR_USER_DATA_DIR`). The API has
-  no personal upload or read endpoint; this avoids exposing those files to
-  LAN clients. Import history stores counts and a source basename, never rows.
+  `%LOCALAPPDATA%\NiveshDristi\user` (or `NDR_USER_DATA_DIR`). Import history
+  stores counts and a source basename, never rows. The sole dashboard data
+  route is GET-only, requires the server to bind to `127.0.0.1`, checks Host
+  and Origin, sends `Cache-Control: no-store`, and returns 404 in LAN mode.
+  It reads only that local user directory and never logs portfolio names,
+  query values, or holdings contents.
 - Yahoo Explorer history is a separate display-only store. Its provider,
   source and fetch timestamp remain visible; unavailable fields stay null.
 - A missing sector, benchmark weight, price series, or index series results in
@@ -36,24 +39,29 @@ rates.” No benchmark weights or tax rates are bundled as facts.
 ## Interface
 
 The Streamlit **My Portfolio** screen is the local import and private holdings
-view. The Next.js views remain read-only market, Explorer, stock, watchlist,
-screening and simulated paper views. The shared light/dark tokens and cards
-are in `web/src/app/globals.css`; Streamlit uses static local CSS from
-`ui/style.py`. Indian rupee display uses the existing `en-IN` format helpers.
+view. The Next.js **My Portfolio** dashboard is a local read-only view of the
+same imported files and stored data; its only personal-data endpoint is the
+guarded loopback GET route. Market, Explorer, stock, watchlist, screening,
+and simulated paper views remain read-only. The shared light/dark tokens and
+cards are in `web/src/app/globals.css`; Streamlit uses static local CSS from
+`ui/style.py`. Currency display is driven by the market profile through
+`web/src/lib/format.ts`.
 
 Every personal-analysis screen carries this notice:
 
-> Educational analysis from transparent rules, not SEBI-registered investment
+> Educational analysis from transparent rules, not registered investment
 > advice. Past data does not predict returns. Verify before acting.
 
 ## Web presentation
 
 The Next.js application is a read-only companion to the local Streamlit
-portfolio app. Its routes are `/` (dashboard), `/market`, `/screener`,
+portfolio app. Its routes are `/` (personal dashboard), `/rebalance`,
+`/dividends`, `/goals`, `/stress`, `/tax`, `/market`, `/screener`,
 `/explorer`, `/stock/[symbol]`, `/watchlist`, `/holdings`, `/orders`,
-`/trades`, `/pnl`, `/paper`, `/signals`, `/backtest`, and `/settings`.
-Paper and ledger routes display simulated records; they do not submit
-orders or change a fund.
+`/trades`, `/pnl`, `/paper`, `/signals`, `/backtest`, `/settings`, and the
+unlinked opt-in `/design-preview`.
+Market pages are grouped under Market Insights; ledger routes are grouped
+under Paper and marked simulated. They do not submit orders or change a fund.
 
 `web/src/app/globals.css` owns the light and dark theme tokens, spacing,
 contrast, responsive layout and reduced-motion behavior. The shared
@@ -67,8 +75,62 @@ digit grouping. Missing or unavailable source values remain `n/a` or
 “not available.”
 
 Market, Screener, Explorer, Stock and Watchlist display stored market or
-third-party data with source/status labels. The dashboard and ledger views
-read the selected fund's stored snapshots. They do not combine external
-Explorer data with fund calculations. The browser app has no personal
-holdings import/read route; the My Portfolio card links to the local
-Streamlit interface.
+third-party data with source/status labels. The personal dashboard displays
+only local imported holdings and stored prices; it keeps them separate from
+the simulated fund snapshots. The import drawer links to the local Streamlit
+uploader. The dashboard route has no write method. Personal settings and
+manual-price files remain editable only on the local machine.
+
+The optional `/design-preview` route is disabled unless
+`NEXT_PUBLIC_DESIGN_PREVIEW=1` is set when starting the web app. Its clearly
+invented labels and values are layout samples only. It is not linked from
+navigation and is never used by the real dashboard.
+
+The main dashboard reads stored or local prices and leaves missing values
+unavailable. Performance is a current-holdings backcast unless dated lots
+exist; the chart labels this limitation. Dividend values are estimates from
+stored history and never imply a future payout date without a stored event.
+Stress results are linear beta approximations, and tax rates are configurable
+assumptions marked for verification.
+
+## Local file examples
+
+These examples use fictional labels and values. They are documentation
+fixtures only; keep real files under the local user directory and never in
+the repository.
+
+`goals.json`:
+
+```json
+{
+  "goals": [
+    {
+      "name": "Example education goal",
+      "target_amount": 500000,
+      "target_date": "2032-01-01",
+      "share_pct": 10,
+      "monthly_contribution": 5000,
+      "assumed_return_annual_pct": 6
+    }
+  ]
+}
+```
+
+`manual_prices.json`:
+
+```json
+{
+  "prices": {
+    "DEMO-GOLD-UNIT": {"price": 1234.5, "as_of": "2026-12-01"}
+  }
+}
+```
+
+`asset_class_mapping.json`:
+
+```json
+{
+  "DEMO-GOLD-UNIT": "Gold",
+  "DEMO-INTL-UNIT": "Global"
+}
+```
