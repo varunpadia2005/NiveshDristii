@@ -157,6 +157,10 @@ class MarketProfile:
     # Data provider suffix mapping (provider-specific, NOT in core)
     # e.g., {"yfinance": ".NS", "nse": ""}
     provider_suffixes: dict[str, str] = field(default_factory=dict)
+    exchange_suffixes: dict[str, str] = field(default_factory=dict)
+    exchange_aliases: dict[str, str] = field(default_factory=dict)
+    default_exchange: str = ""
+    index_symbols: tuple[str, ...] = ()
 
     def __post_init__(self):
         if not self.market_id:
@@ -189,6 +193,9 @@ class MarketRegistry:
 
     def list_markets(self) -> list[str]:
         return list(self._profiles.keys())
+
+    def profiles(self) -> list[MarketProfile]:
+        return list(self._profiles.values())
 
 
 # Global registry instance

@@ -93,6 +93,10 @@ IN_NSE_PROFILE = MarketProfile(
         "nse_bhavcopy": "",
         "nifty_indices": "",
     },
+    exchange_suffixes={"NSE": ".NS", "BSE": ".BO"},
+    exchange_aliases={"NSE": "NSE", "N": "NSE", "BSE": "BSE", "B": "BSE"},
+    default_exchange="NSE",
+    index_symbols=("^NSEI", "^BSESN", "^NSEBANK"),
 )
 
 
