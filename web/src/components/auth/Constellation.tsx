@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MOTION } from "@/lib/motion";
 
 type Particle = { x: number; y: number; vx: number; vy: number };
 
@@ -32,7 +33,8 @@ export function Constellation({ enabled, burst = false }: { enabled: boolean; bu
       canvas.width = Math.floor(width * ratio);
       canvas.height = Math.floor(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const count = Math.max(18, Math.min(48, Math.floor((width * height) / 24000)));
+      const count = Math.max(MOTION.canvas.minParticles,
+        Math.min(MOTION.canvas.maxParticles, Math.floor((width * height) / MOTION.canvas.particlesPerArea)));
       particles = Array.from({ length: count }, () => ({
         x: Math.random() * width, y: Math.random() * height,
         vx: (Math.random() - 0.5) * 0.24, vy: (Math.random() - 0.5) * 0.24,
@@ -40,10 +42,10 @@ export function Constellation({ enabled, burst = false }: { enabled: boolean; bu
     };
     const draw = (time: number) => {
       if (document.visibilityState !== "visible") { running = false; return; }
-      if (time - last < 32) { frame = requestAnimationFrame(draw); return; }
-      if (last && time - last > 42) slowFrames += 1;
+      if (time - last < MOTION.canvas.targetFrameMs) { frame = requestAnimationFrame(draw); return; }
+      if (last && time - last > MOTION.canvas.slowFrameMs) slowFrames += 1;
       last = time;
-      if (slowFrames >= 8) { setSlowDevice(true); return; }
+      if (slowFrames >= MOTION.canvas.slowFrames) { setSlowDevice(true); return; }
       context.clearRect(0, 0, width, height);
       context.globalAlpha = burst ? Math.max(0, 1 - (time - burstAt) / 500) : 1;
       particles.forEach((point, index) => {
@@ -59,8 +61,8 @@ export function Constellation({ enabled, burst = false }: { enabled: boolean; bu
         for (let other = index + 1; other < particles.length; other += 1) {
           const next = particles[other];
           const distance = Math.hypot(point.x - next.x, point.y - next.y);
-          if (distance < 100) {
-            context.strokeStyle = `rgba(153, 231, 202, ${0.16 * (1 - distance / 100)})`;
+          if (distance < MOTION.canvas.linkDistance) {
+            context.strokeStyle = `rgba(153, 231, 202, ${0.16 * (1 - distance / MOTION.canvas.linkDistance)})`;
             context.beginPath(); context.moveTo(point.x, point.y);
             context.lineTo(next.x, next.y); context.stroke();
           }
