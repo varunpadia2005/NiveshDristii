@@ -1,37 +1,52 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useFundCtx, ApiErrorBanner } from "@/app/providers";
+import { getOrders, type OrdersView } from "@/lib/api";
+import { useFundCtx } from "@/app/providers";
 import { Shell } from "@/components/shell";
-import { getOrders, fmtMoney, type OrdersView } from "@/lib/api";
+import { formatMarketDate, formatMoney, formatNumber } from "@/lib/format";
+import { Badge, Card, DataTable, EmptyState, ErrorState, Skeleton, Stat,
+  type DataColumn } from "@/components/ui";
+
+type Trade = OrdersView["fills"][number] & { id: string };
+const COLUMNS: DataColumn<Trade>[] = [
+  { key: "date", label: "Session", value: (row) => row.session_date,
+    render: (row) => formatMarketDate(row.session_date) },
+  { key: "symbol", label: "Symbol", value: (row) => row.symbol },
+  { key: "side", label: "Side", value: (row) => row.side,
+    render: (row) => <Badge tone={row.side.toLowerCase() === "buy" ? "positive" : "negative"}>{row.side.toUpperCase()}</Badge> },
+  { key: "quantity", label: "Quantity", numeric: true, value: (row) => row.quantity,
+    render: (row) => formatNumber(row.quantity) },
+  { key: "price", label: "Price", numeric: true, value: (row) => row.price,
+    render: (row) => formatMoney(row.price) },
+  { key: "fees", label: "Fees", numeric: true, value: (row) => row.fees,
+    render: (row) => formatMoney(row.fees) },
+  { key: "commission", label: "Commission", numeric: true, value: (row) => row.commission,
+    render: (row) => formatMoney(row.commission) },
+];
 
 export default function TradesPage() {
   const { fund } = useFundCtx();
-  const [data, setData] = useState<OrdersView | null>(null);
+  const [orders, setOrders] = useState<OrdersView | null>(null);
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!fund) return;
-    getOrders(fund).then(setData).catch((cause) => setError(String(cause)));
-  }, [fund]);
+    let active = true;
+    getOrders(fund).then((value) => { if (active) { setOrders(value); setError(""); } })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [fund, retry]);
+  const rows = (orders?.fills ?? []).map((fill, index) => ({ ...fill, id: `${fill.session_date}-${fill.symbol}-${index}` }));
   return <Shell>
-    <ApiErrorBanner />
-    <h1 className="text-xl font-semibold mb-2">Trades</h1>
-    <p className="text-sm mb-4">Paper / simulated fills recorded in the fund ledger.
-      {fund === "demo_synthetic" ? " Synthetic demo fund." : ""}</p>
-    {error && <p className="nd-badge-neg">{error}</p>}
-    {!data ? <p>Loading...</p> : data.fills.length === 0
-      ? <p>No simulated trades recorded.</p>
-      : <div className="nd-card overflow-x-auto"><table className="w-full text-sm">
-        <thead><tr>{["Session", "Symbol", "Side", "Quantity", "Price", "Fees"]
-          .map((label) => <th key={label} className="text-left p-2">{label}</th>)}</tr></thead>
-        <tbody>{data.fills.map((fill, index) => <tr key={index}>
-          <td className="p-2">{fill.session_date}</td>
-          <td className="p-2">{fill.symbol}</td>
-          <td className="p-2">{fill.side}</td>
-          <td className="p-2">{fill.quantity ?? "not available"}</td>
-          <td className="p-2">{fmtMoney(fill.price)}</td>
-          <td className="p-2">{fmtMoney(fill.fees)}</td>
-        </tr>)}</tbody>
-      </table></div>}
+    <div className="nd-page-heading"><div><h1>Trades</h1>
+      <p>Fills recorded by the selected paper ledger. No brokerage orders are sent.</p></div>
+      <Badge tone="warning">SIMULATED / PAPER</Badge></div>
+    {error && <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} />}
+    {!orders && !error && <Card><Skeleton rows={6} /></Card>}
+    {orders && <Card title="Recorded trades" action={<Stat label="Fills" value={rows.length} />}>
+      {rows.length ? <DataTable rows={rows} columns={COLUMNS} rowKey={(row) => row.id} /> :
+        <EmptyState title="No trades recorded" detail="No fills are present in this ledger." />}
+    </Card>}
   </Shell>;
 }
