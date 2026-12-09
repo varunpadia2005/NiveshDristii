@@ -296,7 +296,8 @@ export interface ExternalFrame {
   data: Array<Array<number | string | null>>;
 }
 export interface ExternalStock {
-  history: { bars: ExploreBar[]; meta: ExploreResult["meta"] };
+  available?: boolean; code?: string; symbol?: string; store_name?: string;
+  history: { bars: ExploreBar[]; meta: ExploreResult["meta"] | null };
   fundamentals: Record<string, number | string | null> | null;
   details: {
     profile?: Record<string, string | number | null>;

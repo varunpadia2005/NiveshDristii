@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getExternalStock, type ExternalFrame, type ExternalStock } from "@/lib/api";
+import { ApiError, getExternalStock, type ExternalFrame, type ExternalStock } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { formatMoney, formatNumber } from "@/lib/format";
 import PriceChart from "@/components/PriceChart";
@@ -42,7 +42,9 @@ export default function ExplorerHistory({ symbol, exchange }:
     getExternalStock(requestSymbol).then((value) => {
       if (mounted) setResult(value);
     }).catch((cause: unknown) => {
-      if (mounted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (mounted) setError(cause instanceof ApiError
+        ? `${cause.error}${cause.hint ? ` · ${cause.hint}` : ""}`
+        : cause instanceof Error ? cause.message : String(cause));
     });
     return () => { mounted = false; };
   }, [requestSymbol, retry]);
@@ -50,6 +52,9 @@ export default function ExplorerHistory({ symbol, exchange }:
   const details = result?.details;
   const fetchedAt = facts?.fetched_at?.toString() ?? details?.fetched_at;
   const bars = result?.history.bars ?? [];
+  const fetchCommand = `python -m niveshdristi data store-yahoo --tickers ${requestSymbol} --period 1y`;
+  const emptyTitle = `No stored data for ${requestSymbol} yet`;
+  const emptyDetail = "Prices and fundamentals appear after a fetch.";
   const last = bars.at(-1)?.close;
   const low = facts?.fiftyTwoWeekLow;
   const high = facts?.fiftyTwoWeekHigh;
@@ -60,7 +65,8 @@ export default function ExplorerHistory({ symbol, exchange }:
   return <section className="mt-5" aria-label="External stock data">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
       <div><h2 className="m-0 text-lg font-bold">Company research</h2>
-        <p className="m-0 text-xs text-[var(--text-muted)]">{SOURCE} · fetched {fetchedAt ?? "not available"} · not part of the fund</p></div>
+        <p className="m-0 text-xs text-[var(--text-muted)]">{SOURCE} · fetched {fetchedAt ?? "not fetched yet"} · not part of the fund</p>
+        <p className="m-0 text-xs text-[var(--text-muted)]">Data status · {result?.store_name ?? "local Explorer store"} · {fetchedAt ?? "not fetched yet"}</p></div>
       <Badge tone="warning">UNVERIFIED</Badge>
     </div>
     <Tabs label="Stock sections" items={SECTIONS.map((value) => ({ value, label: value }))}
@@ -70,15 +76,21 @@ export default function ExplorerHistory({ symbol, exchange }:
     {!result && !error && <Card className="mt-4"><Skeleton rows={5} /></Card>}
     {error && <ErrorState message={`Stored company data unavailable: ${error}`}
       onRetry={() => setRetry((value) => value + 1)} />}
-    {result && <>
+    {result?.available === false && <>
+      <EmptyState title={emptyTitle} detail={emptyDetail} command={fetchCommand} copyCommand />
+      {active === "Overview" && <Card title="Price history" className="mt-4">
+        <EmptyState title={emptyTitle} detail={emptyDetail} command={fetchCommand} copyCommand />
+      </Card>}
+    </>}
+    {result && result.available !== false && <>
     {active === "Overview" && <div className="nd-page-grid mt-4">
       <Card title="Price history" className="nd-span-8">
         {bars.length ? <PriceChart bars={bars} currencyCode={marketProfile?.currency_code ?? ""}
           marketProfile={marketProfile}
           dark={typeof document !== "undefined" && document.documentElement.classList.contains("dark")}
           storageKey={`external-${requestSymbol}`} ariaLabel={`Stock chart ${requestSymbol}`} /> :
-          <EmptyState title="No price history stored" detail="The chart is not available yet."
-            command={`python -m niveshdristi data store-yahoo --tickers ${requestSymbol}`} />}
+          <EmptyState title={emptyTitle} detail={emptyDetail}
+            command={fetchCommand} copyCommand />}
       </Card>
       <Card title="Key statistics" className="nd-span-4">
         <div className="grid grid-cols-2 gap-4">
@@ -127,6 +139,6 @@ export default function ExplorerHistory({ symbol, exchange }:
     {active === "Events" && <Frame title="Dividends and corporate actions" frame={details?.events} />}
     </>}
     </div>
-    {result && <p className="mt-3 text-[10px] text-[var(--text-muted)]">{SOURCE} · fetched {fetchedAt ?? "not available"}. Missing fields remain not available.</p>}
+    {result && <p className="mt-3 text-[10px] text-[var(--text-muted)]">{SOURCE} · fetched {fetchedAt ?? "not fetched yet"}. Missing fields remain not available.</p>}
   </section>;
 }

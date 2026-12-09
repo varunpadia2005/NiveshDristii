@@ -129,12 +129,18 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   </div>;
 }
 
-export function EmptyState({ title, detail, command }: {
-  title: string; detail: string; command?: string;
+export function EmptyState({ title, detail, command, copyCommand = false }: {
+  title: string; detail: string; command?: string; copyCommand?: boolean;
 }) {
+  const [copied, setCopied] = useState(false);
   return <div className="nd-state" role="status">
     <strong>{title}</strong><p>{detail}</p>
-    {command && <code>{command}</code>}
+    {command && <><code>{command}</code>{copyCommand && <><button type="button"
+      className="nd-button ml-2" onClick={async () => {
+        try { await navigator.clipboard.writeText(command); setCopied(true); }
+        catch { setCopied(false); }
+      }}>{copied ? "Copied" : "Copy command"}</button>
+      <span className="sr-only" aria-live="polite">{copied ? "Command copied" : ""}</span></>}</>}
   </div>;
 }
 

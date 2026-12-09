@@ -51,6 +51,9 @@ export default function ExplorerPage() {
     const timer = setInterval(() => setCountdown((value) => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
   }, [countdown]);
+  const fetchCommand = selected
+    ? `python -m niveshdristi data store-yahoo --tickers ${selected.ticker} --period 1y`
+    : undefined;
   return <Shell>
     <div className="nd-page-heading"><div><h1>Explorer</h1>
       <p>Stored daily history and company details, separate from fund records.</p></div>
@@ -89,7 +92,12 @@ export default function ExplorerPage() {
           </div>
         </div>
       </Card>
-      {error && <ErrorState message={`${error.error}${error.hint ? ` · ${error.hint}` : ""}${countdown ? ` · retry in ${countdown}s` : ""}`}
+      {error?.status === 404 && <EmptyState
+        title={`No stored history for ${selected.ticker} yet`}
+        detail="Prices and fundamentals appear after a successful fetch."
+        command={fetchCommand} copyCommand />}
+      {error && error.status !== 404 && <ErrorState
+        message={`${error.error}${error.hint ? ` · ${error.hint}` : ""}${countdown ? ` · retry in ${countdown}s` : ""}`}
         onRetry={() => void load(true)} />}
       {loading && <Card className="mt-4"><Skeleton rows={6} /></Card>}
       {result && !loading && <>
@@ -105,10 +113,11 @@ export default function ExplorerPage() {
             marketProfile={marketProfile} currencyCode={marketProfile?.currency_code ?? ""}
             dark={typeof document !== "undefined" && document.documentElement.classList.contains("dark")}
             storageKey="explorer" ariaLabel={`Explorer chart ${selected.ticker}`} />
-        </Card> : <EmptyState title="No stored price bars" detail="No chart values were returned."
-          command={`python -m niveshdristi data store-yahoo --tickers ${selected.ticker}`} />}
+        </Card> : <EmptyState title={`No stored history for ${selected.ticker} yet`}
+          detail="Prices and fundamentals appear after a successful fetch."
+          command={fetchCommand} copyCommand />}
         <Card title="Fundamentals" className="mb-4">
-          <p className="text-xs text-[var(--text-muted)]">{result.fundamentals?.source ?? "Yahoo Finance via yfinance, unverified"} · fetched {result.fundamentals?.fetched_at ?? "not available"}</p>
+          <p className="text-xs text-[var(--text-muted)]">{result.fundamentals?.source ?? "Yahoo Finance via yfinance, unverified, possibly delayed"} · fetched {result.fundamentals?.fetched_at ?? "not fetched yet"}</p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {FIELDS.map((field) => {
               const value = result.fundamentals?.[field];
