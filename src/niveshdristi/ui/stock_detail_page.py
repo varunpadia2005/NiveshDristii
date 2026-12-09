@@ -59,8 +59,14 @@ def render_stock_detail(payload: dict, labels: dict) -> None:
         st.warning('external data, unverified, not part of the fund')
         st.line_chart(pd.DataFrame(external['history']['bars']), x='date', y='close')
         facts = external['fundamentals'] or {}
-        st.caption(f"{facts.get('source', 'Yahoo Finance via yfinance, unverified')} · "
-                   f"fetched_at: {facts.get('fetched_at', 'not available')}")
+        from niveshdristi.services.external_store import external_store_dir
+
+        fetched_at = facts.get("fetched_at") or "not fetched yet"
+        st.caption(
+            "Yahoo Finance via yfinance, unverified, possibly delayed, "
+            f"fetched at {fetched_at}; external data, not part of the fund"
+        )
+        st.caption(f"Data status · {external_store_dir().name} · {fetched_at}")
         for name in ('trailingPE', 'forwardPE', 'priceToBook', 'bookValue',
                      'marketCap', 'dividendYield', 'returnOnEquity', 'debtToEquity',
                      'trailingEps', 'fiftyTwoWeekHigh', 'fiftyTwoWeekLow'):

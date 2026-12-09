@@ -41,6 +41,18 @@ def render_app() -> None:
         payload = read_fund(fund_id, base=base)
     except Exception as exc:  # noqa: BLE001 - UI must not crash on state
         st.error(f"fund unreadable: {exc}")
+        if "ledger missing" in str(exc):
+            from niveshdristi.services.external_store import external_store_dir
+
+            store = external_store_dir()
+            universe = market_labels().get("default_universe", "")
+            fund_base = base or os.environ.get("NDR_FUND_BASE", "<fund base>")
+            st.caption(
+                "This fund has not been built yet. Build it locally with: "
+                f'python tools/build_external_paper.py --store "{store}" '
+                f'--fund-base "{fund_base}" --fund-id {fund_id} '
+                f"--capital <amount> --universe {universe}"
+            )
         return
     labels = payload.get("market_labels") or market_labels()
     _render_header(payload, labels)
