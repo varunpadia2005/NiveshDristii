@@ -27,7 +27,6 @@ import io
 import json
 import os
 import re
-import sys
 import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -82,14 +81,9 @@ def _period_dates(period: str) -> tuple[date, date]:
 
 
 def explore_dir() -> Path:
-    env = os.environ.get("NDR_EXPLORE_DIR")
-    if env:
-        return Path(env)
-    if sys.platform == "win32":
-        local = os.environ.get("LOCALAPPDATA")
-        if local:
-            return Path(local) / "NiveshDristi" / "explore"
-    return Path.home() / ".local" / "share" / "niveshdristi" / "explore"
+    from niveshdristi.markets.store_paths import explore_store_dir
+
+    return explore_store_dir()
 
 
 def _check_rate_limit() -> None:

@@ -127,14 +127,24 @@ def call_service(name: str, base: str, fund: str | None,
         except ValueError as exc:
             raise ApiError(400, str(exc), "pass up to 25 valid symbols") from exc
     if name == "external-stock":
-        from niveshdristi.services.external_store import read_external_stock
+        from niveshdristi.markets.context import valid_market_symbol
+        from niveshdristi.services.external_store import (
+            external_store_dir,
+            read_external_stock,
+        )
 
-        sym = (query_all.get("symbol") or [""])[0]
+        sym = (query_all.get("symbol") or [""])[0].strip().upper()
+        if not valid_market_symbol(sym):
+            raise ApiError(400, f"invalid symbol: {sym!r}",
+                           "pass a valid market symbol")
         result = read_external_stock(sym)
         if result is None:
-            raise ApiError(404, "external stock data not available",
-                           "run nd data store-yahoo for this ticker")
-        return result
+            return {"available": False, "code": "no_stored_data", "symbol": sym,
+                    "store_name": external_store_dir().name,
+                    "history": {"bars": [], "meta": None},
+                    "fundamentals": None, "details": None}
+        return {**result, "available": True, "symbol": sym,
+                "store_name": external_store_dir().name}
     if name == "screener":
         from niveshdristi.services.external_store import screen_stocks
 

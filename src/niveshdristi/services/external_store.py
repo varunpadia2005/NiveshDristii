@@ -6,31 +6,35 @@ import csv
 import json
 import math
 import os
-import sys
 import time
 from datetime import date, timedelta
 from pathlib import Path
 
 
+class ExternalStoreError(ValueError):
+    """A stored company file exists but cannot be read as valid data."""
+
+
 def external_store_dir() -> Path:
-    configured = os.environ.get("NDR_EXPLORE_DIR")
-    if configured:
-        return Path(configured)
-    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
-        return Path(os.environ["LOCALAPPDATA"]) / "NiveshDristi" / "explore"
-    return Path.home() / ".local" / "share" / "niveshdristi" / "explore"
+    from niveshdristi.markets.store_paths import explore_store_dir
+
+    return explore_store_dir()
 
 
 def read_external_stock(symbol: str, store: Path | None = None) -> dict | None:
     from niveshdristi.markets.context import valid_market_symbol
 
+    symbol = symbol.strip().upper()
     if not valid_market_symbol(symbol):
         return None
     target = store or external_store_dir()
-    csv_path = target / f"{symbol}.csv"
-    meta_path = target / f"{symbol}_meta.json"
-    facts_path = target / f"{symbol}_fundamentals.json"
-    details_path = target / f"{symbol}_details.json"
+    stored_symbol = symbol[:-3] if symbol.endswith(".NS") else symbol
+    csv_path = target / f"{stored_symbol}.csv"
+    meta_path = target / f"{stored_symbol}_meta.json"
+    facts_path = target / f"{stored_symbol}_fundamentals.json"
+    details_path = target / f"{stored_symbol}_details.json"
+    if not csv_path.is_file() or not meta_path.is_file():
+        return None
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         with csv_path.open(encoding="utf-8", newline="") as handle:
@@ -47,12 +51,16 @@ def read_external_stock(symbol: str, store: Path | None = None) -> dict | None:
         facts = json.loads(facts_path.read_text(encoding="utf-8")) if facts_path.exists() else None
         details = (json.loads(details_path.read_text(encoding="utf-8"))
                    if details_path.exists() else None)
-    except (OSError, ValueError, KeyError, TypeError):
+    except FileNotFoundError:
         return None
+    except (OSError, ValueError, KeyError, TypeError, csv.Error) as exc:
+        raise ExternalStoreError(
+            f"stored company data is malformed for {symbol} ({type(exc).__name__})"
+        ) from exc
     if not isinstance(meta, dict) or not isinstance(facts, (dict, type(None))):
-        return None
+        raise ExternalStoreError(f"stored company data is malformed for {symbol}")
     if not isinstance(details, (dict, type(None))):
-        details = None
+        raise ExternalStoreError(f"stored company details are malformed for {symbol}")
     return {"history": {"bars": bars, "meta": meta},
             "fundamentals": facts, "details": details}
 

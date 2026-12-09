@@ -109,16 +109,34 @@ def _checked_info(info):
 
 
 def read_fundamentals(symbol: str, store: Path) -> dict | None:
-    from niveshdristi.markets.context import market_data_index_symbols, valid_market_symbol
+    from niveshdristi.markets.context import market_data_index_symbols
 
-    is_index = symbol in market_data_index_symbols() and valid_market_symbol(symbol)
-    safe = symbol if is_index else validate_symbol(symbol)
+    indices = set(market_data_index_symbols())
+    safe = _store_symbol(symbol, indices)
     path = store / f'{safe}_fundamentals.json'
     try:
         value = json.loads(path.read_text(encoding='utf-8'))
         return value if isinstance(value, dict) else None
     except (OSError, ValueError):
         return None
+
+
+def _store_symbol(symbol: str, indices: set[str]) -> str:
+    from niveshdristi.markets.context import (
+        provider_symbol,
+        strip_exchange_suffix,
+        valid_market_symbol,
+    )
+
+    value = symbol.strip().upper()
+    if value in indices and valid_market_symbol(value):
+        return value
+    if not valid_market_symbol(value):
+        return validate_symbol(value)
+    base = validate_symbol(strip_exchange_suffix(value))
+    if value == provider_symbol(base):
+        return base
+    return value
 
 
 def fetch_bulk(symbols: list[str], store: Path, *, period: str = '1y',
@@ -134,13 +152,10 @@ def fetch_bulk(symbols: list[str], store: Path, *, period: str = '1y',
 
         def fetcher(symbol, span):
             return yf.Ticker(symbol)
-    from niveshdristi.markets.context import market_data_index_symbols, valid_market_symbol
+    from niveshdristi.markets.context import market_data_index_symbols, provider_symbol
 
     indices = set(market_data_index_symbols())
-    safe_symbols = [
-        s if s in indices and valid_market_symbol(s) else validate_symbol(s)
-        for s in symbols
-    ]
+    safe_symbols = list(dict.fromkeys(_store_symbol(symbol, indices) for symbol in symbols))
     selected = safe_symbols[:limit] if limit else safe_symbols
     report: FetchReport = {'ok': 0, 'failed': 0, 'skipped': 0,
                            'errors': [], 'source': SOURCE}
@@ -162,7 +177,7 @@ def fetch_bulk(symbols: list[str], store: Path, *, period: str = '1y',
             sleep(2)
         for attempt in range(3):
             try:
-                provider = symbol if symbol in indices else f'{symbol}.NS'
+                provider = symbol if symbol in indices else provider_symbol(symbol)
                 ticker = fetcher(provider, period)
                 frame = _checked_history(
                     ticker.history(period=period, interval='1d', auto_adjust=False)
