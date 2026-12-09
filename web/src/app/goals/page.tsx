@@ -39,7 +39,9 @@ export default function GoalsPage() {
           <p className="text-xs text-[var(--text-muted)]">Simulation using your assumed return and the portfolio's historical volatility, not a forecast.</p>
         </Card>;
       })}
-      </div> : <EmptyState title="No goals configured" detail="Add goal inputs to your local goals file. The API is read-only." />}
+      </div> : <EmptyState title="No goals configured"
+        detail="Add goal inputs to your local goals file; the API is read only."
+        command={'$user = if ($env:NDR_USER_DATA_DIR) { $env:NDR_USER_DATA_DIR } else { Join-Path $env:LOCALAPPDATA \'NiveshDristi\\user\' }; notepad (Join-Path $user \'goals.json\')'} />}
       <Card title="Edit goals locally" className="mt-4">
         <p>Configure goals in the local user directory; no dashboard write endpoint exists.</p>
         <code>%LOCALAPPDATA%\NiveshDristi\user\goals.json</code>

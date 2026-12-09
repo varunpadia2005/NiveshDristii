@@ -91,8 +91,9 @@ export default function WatchlistPage() {
             <td>{quote?.updated_at ?? "not available"}</td></tr>;
         })}</tbody>
       </table></div> : <EmptyState title="No local external watchlist"
-        detail="Add symbols to the local watchlist file; this screen never writes to it."
-        command="Set NDR_EXPLORE_DIR to your local Explorer store" />}
+        detail={'Save symbols as JSON, for example {"symbols":["RELIANCE"]}; this screen stays read only.'}
+        command={'$store = if ($env:NDR_EXPLORE_DIR) { $env:NDR_EXPLORE_DIR } else { Join-Path $env:LOCALAPPDATA \'NiveshDristi\\explore\' }; notepad (Join-Path $store \'watchlist.json\')'}
+        copyCommand />}
       <p className="mb-0 mt-3 text-xs text-[var(--text-muted)]">Yahoo Finance via yfinance, unverified, possibly delayed; not fund data.</p>
     </Card>
     <Card title="Selected fund watchlist" action={<span className="text-xs text-[var(--text-muted)]">As of {watchlist?.as_of ?? "n/a"}</span>}>

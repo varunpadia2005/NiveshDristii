@@ -40,7 +40,9 @@ export default function DividendsPage() {
       <Card title="Next known payout dates" className="nd-span-6">
         {data.dividends.next_payouts.length ? data.dividends.next_payouts.map((item) =>
           <p key={`${item.symbol}-${item.date}`}>{item.date} · {item.symbol} · {item.source}</p>) :
-          <EmptyState title="No stored payout date" detail="A future date is shown only when present in stored corporate-action history." />}
+          <EmptyState title="No stored payout date"
+            detail="A future date is shown only when present in stored corporate-action history."
+            command={data.dividends.fix_command} />}
       </Card>
       <Card title="Stored dividend history heatmap" className="nd-span-12">
         <p title="Day cells are stored dividend event dates; monthly totals sum stored event amounts × current units.">

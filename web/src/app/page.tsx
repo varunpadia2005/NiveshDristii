@@ -175,7 +175,9 @@ export default function DashboardPage() {
               <div className="nd-goal-track"><span style={{ width: `${Math.max(0, Math.min(progress ?? 0, 100))}%` }} /></div>
               <p className="text-xs text-[var(--text-muted)]">{objectText(goal.status)} · {objectText(goal.formula)}</p>
             </div>;
-          })}</div> : <EmptyState title="No goals configured" detail="Goals are read from the local goals file." />}
+          })}</div> : <EmptyState title="No goals configured"
+            detail="Goals are read from the local goals file."
+            command={'$user = if ($env:NDR_USER_DATA_DIR) { $env:NDR_USER_DATA_DIR } else { Join-Path $env:LOCALAPPDATA \'NiveshDristi\\user\' }; notepad (Join-Path $user \'goals.json\')'} />}
         </Card>
         <Card title="Asset Allocation vs Target">
           <div className="nd-allocation-layout">
