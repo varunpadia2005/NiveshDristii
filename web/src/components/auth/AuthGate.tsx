@@ -1,11 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { LockScreen } from "./LockScreen";
 
 type AuthStatus = { configured: boolean; authenticated: boolean; retryAfter: number };
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const AuthConfiguredContext = createContext(false);
+
+export function useAuthConfigured() {
+  return useContext(AuthConfiguredContext);
+}
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -55,14 +60,20 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     };
   }, [load, publicPage, status?.authenticated, status?.configured]);
 
-  if (publicPage) return children;
+  if (publicPage) return <AuthConfiguredContext.Provider value={Boolean(status?.configured)}>
+    {children}
+  </AuthConfiguredContext.Provider>;
   const currentPath = typeof window === "undefined" ? pathname : `${pathname}${window.location.search}`;
   if (status?.configured && !status.authenticated) {
-    return <>{children}<LockScreen kind="login" overlay returnTo={currentPath} /></>;
+    return <AuthConfiguredContext.Provider value>
+      {children}<LockScreen kind="login" overlay returnTo={currentPath} />
+    </AuthConfiguredContext.Provider>;
   }
-  return <>{children}{status && !status.configured && !dismissed && <aside className="nd-passcode-prompt" role="status">
+  return <AuthConfiguredContext.Provider value={Boolean(status?.configured)}>
+    {children}{status && !status.configured && !dismissed && <aside className="nd-passcode-prompt" role="status">
     <span><strong>Set a local passcode?</strong> This convenience lock protects this device, not an account.</span>
     <a href={`/set-passcode?returnTo=${encodeURIComponent(currentPath)}`}>Set passcode</a>
     <button type="button" aria-label="Dismiss passcode reminder" onClick={() => setDismissed(true)}>×</button>
-  </aside>}</>;
+  </aside>}
+  </AuthConfiguredContext.Provider>;
 }

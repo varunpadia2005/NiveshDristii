@@ -8,6 +8,7 @@ import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { useMotion, type MotionMode } from "@/lib/motion";
+import { useAuthConfigured } from "@/components/auth/AuthGate";
 
 const GUIDE = [
   ["Dashboard", "Private imported holdings, stored prices, local goals and rule-based status"],
@@ -22,6 +23,7 @@ type NamesStatus = Awaited<ReturnType<typeof getNamesStatus>>;
 
 export default function SettingsPage() {
   const motion = useMotion();
+  const authConfigured = useAuthConfigured();
   const { data: personal, error: personalError, loading: personalLoading,
     retry: retryPersonal } = usePersonalDashboard();
   const { fund } = useFundCtx();
@@ -68,6 +70,11 @@ export default function SettingsPage() {
       <Card title="Data rules" className="nd-span-6">
         <p>Fund numbers come from the selected ledger and stored snapshot frames. External Explorer data is separate and never changes fund calculations.</p>
         <p className="mb-0">The dashboard endpoint is GET-only, answers only on loopback with Host and Origin checks, and reads local user files. LAN mode returns 404.</p>
+      </Card>
+      <Card title="Local app lock" className="nd-span-6">
+        {!authConfigured && <p><a className="nd-primary-button inline-block no-underline" href="/set-passcode">Set passcode</a></p>}
+        <p>How the lock works: this is a convenience lock for this device, not encryption. Anyone with access to the files can reset it with <code>python -m niveshdristi auth reset</code>.</p>
+        <p className="mb-0">Lock files live under <code>NDR_USER_DATA_DIR</code>, or <code>%LOCALAPPDATA%\NiveshDristi\user</code> on Windows.</p>
       </Card>
       <Card title="Personal portfolio settings · read only" className="nd-span-6">
         {personalError ? <ErrorState message={personalError} onRetry={retryPersonal} /> :

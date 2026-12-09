@@ -67,6 +67,25 @@ export function LockScreen({ kind, overlay = false, returnTo = "/" }: {
     } finally { setBusy(false); }
   };
 
+  const skipSetup = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const response = await fetch("/auth/skip-passcode", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ returnTo: params.get("returnTo") ?? returnTo }),
+      });
+      const body = await response.json();
+      if (!response.ok) { setError(body.error ?? "Unable to skip passcode setup."); return; }
+      setSuccess(true);
+      window.setTimeout(() => router.replace(body.returnTo || "/"),
+        motion.canAnimate ? MOTION.duration.success : MOTION.duration.fast);
+    } catch {
+      setError("Local app could not be reached. Check that the web server is running.");
+    } finally { setBusy(false); }
+  };
+
   const rootClass = `nd-lock-page${overlay ? " nd-lock-overlay" : ""}`;
   return <section className={rootClass} data-theme={theme}
     aria-label={kind === "setup" ? "Set local passcode" : "Unlock local app"}>
@@ -115,6 +134,8 @@ export function LockScreen({ kind, overlay = false, returnTo = "/" }: {
           {busy ? "Checking locally…" : kind === "setup" ? "Set passcode" : "Unlock"}
         </button>
       </form>
+      {kind === "setup" && <button type="button" className="nd-button mt-3"
+        disabled={busy || success} onClick={() => void skipSetup()}>Skip for now</button>}
       <p className="nd-lock-foot">Stored only on this device. Anyone with file access can reset this convenience lock; it is not encryption.</p>
     </article>
   </section>;

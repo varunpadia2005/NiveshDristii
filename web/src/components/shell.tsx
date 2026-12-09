@@ -12,6 +12,7 @@ import { ApiError, getHealth, getOverview, searchNames,
   type FundOverview, type HealthStatus, type NameHit } from "@/lib/api";
 import { useFundCtx } from "@/app/providers";
 import { Badge, ErrorState } from "@/components/ui";
+import { useAuthConfigured } from "@/components/auth/AuthGate";
 import { Drawer } from "@/components/portfolio";
 import { usePersonalDashboard } from "@/lib/usePersonalDashboard";
 import { formatMarketDate } from "@/lib/format";
@@ -123,6 +124,7 @@ function activePrimary(pathname: string, href: string): boolean {
 export function AppShell({ children }: { children: React.ReactNode }) {
   useThemeInit();
   const pathname = usePathname();
+  const authConfigured = useAuthConfigured();
   const { fund } = useFundCtx();
   const { error } = useOverview(fund);
   const { data: personal } = usePersonalDashboard();
@@ -198,10 +200,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <span className="grid size-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]" aria-label={`${personal?.user.display_name ?? "Investor"} avatar`}>
         {(personal?.user.display_name ?? "Investor").slice(0, 1).toUpperCase()}</span>
       <DataStatus health={health} />
-      <button type="button" className="nd-button" aria-label="Lock now"
+      {authConfigured ? <button type="button" className="nd-button" aria-label="Lock now"
         onClick={() => window.dispatchEvent(new Event("nd-lock"))}>
         <LockKeyhole size={17} aria-hidden="true" /><span className="sr-only">Lock now</span>
-      </button>
+      </button> : <Link className="nd-button inline-flex items-center gap-2 no-underline"
+        href={`/set-passcode?returnTo=${encodeURIComponent(pathname)}`}>
+        <LockKeyhole size={17} aria-hidden="true" />Set passcode
+      </Link>}
       {health?.market_state && <span className="hidden 2xl:inline-flex">
         <Badge tone={health.market_state === "Market closed" ? "neutral" : "positive"}>
           {health.market_state}
