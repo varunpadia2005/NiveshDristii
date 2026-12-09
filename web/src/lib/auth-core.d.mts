@@ -1,11 +1,19 @@
 export const AUTH_FILE: string;
 export const SESSION_FILE: string;
 export const LOCKOUT_FILE: string;
+export const PASSCODE_SKIP_FILE: string;
 export const SESSION_COOKIE: string;
 export const IDLE_TIMEOUT_MS: number;
 export const ABSOLUTE_LIFETIME_MS: number;
+export const PASSCODE_SKIP_MS: number;
 export function userDirectory(): string;
 export function isPasscodeSet(directory?: string): Promise<boolean>;
+export function isPasscodeSetupSkipped(directory?: string, now?: number): Promise<boolean>;
+export function skipPasscodeSetup(directory?: string, now?: number): Promise<void>;
+export function clearPasscodeSetupSkip(directory?: string): Promise<void>;
+export function shouldRedirectToPasscodeSetup(
+  pathname: string, options?: { configured?: boolean; skipped?: boolean },
+): boolean;
 export function readAuth(directory?: string): Promise<Record<string, unknown> | null>;
 export function readSessionSecret(directory?: string): Promise<Buffer | null>;
 export function setPasscode(passcode: string, directory?: string): Promise<void>;

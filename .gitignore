@@ -38,6 +38,7 @@ personal_data/
 auth.json
 session.secret
 auth-lockout.json
+passcode-skip.json
 .auth-setup.lock
 
 # Logs

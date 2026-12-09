@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   cookieValue, isPasscodeSet, readSessionSecret, refreshSessionCookie,
-  safeReturnPath, serializeSessionCookie, userDirectory, verifySessionCookie,
+  isPasscodeSetupSkipped, safeReturnPath, serializeSessionCookie,
+  shouldRedirectToPasscodeSetup, userDirectory, verifySessionCookie,
 } from "@/lib/auth-core.mjs";
 
 function isPublicAsset(pathname: string): boolean {
@@ -17,22 +18,22 @@ function loginRedirect(request: NextRequest): NextResponse {
   return NextResponse.redirect(target);
 }
 
-function setupRedirect(request: NextRequest): NextResponse {
-  const returnTo = safeReturnPath(request.nextUrl.searchParams.get("returnTo"));
-  const target = new URL("/set-passcode", request.url);
-  if (returnTo !== "/") target.searchParams.set("returnTo", returnTo);
-  return NextResponse.redirect(target);
-}
-
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if ((!pathname.startsWith("/api/") && isPublicAsset(pathname)) || pathname === "/design-preview" ||
-      pathname.startsWith("/design-preview/") || pathname.startsWith("/auth/")) {
+      pathname.startsWith("/design-preview/") || pathname === "/auth" || pathname.startsWith("/auth/")) {
     return NextResponse.next();
   }
   const directory = userDirectory();
   const configured = await isPasscodeSet(directory);
-  if (!configured) return pathname === "/login" ? setupRedirect(request) : NextResponse.next();
+  if (!configured) {
+    const skipped = await isPasscodeSetupSkipped(directory);
+    if (!shouldRedirectToPasscodeSetup(pathname, { skipped })) return NextResponse.next();
+    const returnTo = safeReturnPath(`${pathname}${request.nextUrl.search}`);
+    const target = new URL("/set-passcode", request.url);
+    if (returnTo !== "/") target.searchParams.set("returnTo", returnTo);
+    return NextResponse.redirect(target);
+  }
   if (pathname === "/set-passcode") return loginRedirect(request);
   if (pathname === "/login") return NextResponse.next();
   const secret = await readSessionSecret(directory);

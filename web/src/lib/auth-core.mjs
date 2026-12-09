@@ -8,9 +8,11 @@ const scrypt = promisify(scryptCallback);
 export const AUTH_FILE = "auth.json";
 export const SESSION_FILE = "session.secret";
 export const LOCKOUT_FILE = "auth-lockout.json";
+export const PASSCODE_SKIP_FILE = "passcode-skip.json";
 export const SESSION_COOKIE = "nd_session";
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 export const ABSOLUTE_LIFETIME_MS = 12 * 60 * 60 * 1000;
+export const PASSCODE_SKIP_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_SCRYPT = Object.freeze({ N: 16384, r: 8, p: 1, keylen: 64 });
 const MAX_LOCK_SECONDS = 15 * 60;
 
@@ -55,6 +57,32 @@ export async function readSessionSecret(directory = userDirectory()) {
 export async function isPasscodeSet(directory = userDirectory()) {
   try { return (await readFile(join(directory, AUTH_FILE))).length > 0; }
   catch { return false; }
+}
+
+export async function isPasscodeSetupSkipped(directory = userDirectory(), now = Date.now()) {
+  const state = await readJson(join(directory, PASSCODE_SKIP_FILE));
+  return Number.isFinite(state?.expires_at) && state.expires_at > now;
+}
+
+export async function skipPasscodeSetup(directory = userDirectory(), now = Date.now()) {
+  await atomicWrite(join(directory, PASSCODE_SKIP_FILE), `${JSON.stringify({
+    expires_at: now + PASSCODE_SKIP_MS,
+  })}\n`);
+}
+
+export async function clearPasscodeSetupSkip(directory = userDirectory()) {
+  await rm(join(directory, PASSCODE_SKIP_FILE), { force: true });
+}
+
+export function shouldRedirectToPasscodeSetup(pathname, { configured = false, skipped = false } = {}) {
+  if (configured || skipped || pathname === "/login" || pathname === "/set-passcode" ||
+      pathname === "/api" || pathname.startsWith("/api/") ||
+      pathname === "/auth" || pathname.startsWith("/auth/") ||
+      pathname === "/design-preview" || pathname.startsWith("/design-preview/") ||
+      pathname.startsWith("/_next/") || pathname === "/favicon.ico" ||
+      pathname === "/robots.txt" || pathname === "/sitemap.xml" ||
+      /\.[a-z0-9]{1,8}$/i.test(pathname)) return false;
+  return true;
 }
 
 async function storePasscode(passcode, createdAt = new Date().toISOString()) {
@@ -231,5 +259,6 @@ export async function resetAuth(directory = userDirectory()) {
     rm(join(directory, AUTH_FILE), { force: true }),
     rm(join(directory, SESSION_FILE), { force: true }),
     rm(join(directory, LOCKOUT_FILE), { force: true }),
+    rm(join(directory, PASSCODE_SKIP_FILE), { force: true }),
   ]);
 }

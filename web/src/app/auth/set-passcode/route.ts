@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { safeReturnPath, setPasscode, readSessionSecret, signSessionCookie, userDirectory } from "@/lib/auth-core.mjs";
+import { clearPasscodeSetupSkip, safeReturnPath, setPasscode, readSessionSecret, signSessionCookie, userDirectory } from "@/lib/auth-core.mjs";
 import { applySessionCookie, isLocalRequest, rejectOrigin } from "@/lib/auth-http";
 
 export const runtime = "nodejs";
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   }
   try {
     await setPasscode(input.passcode, userDirectory());
+    await clearPasscodeSetupSkip(userDirectory());
     const secret = await readSessionSecret(userDirectory());
     if (!secret) throw new Error("session secret unavailable");
     const response = NextResponse.json({ ok: true, returnTo: safeReturnPath(input.returnTo) });
