@@ -2,10 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IDLE_TIMEOUT_MS } from "@/lib/auth-core.mjs";
 import { LockScreen } from "./LockScreen";
 
 type AuthStatus = { configured: boolean; authenticated: boolean; retryAfter: number };
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
