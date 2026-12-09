@@ -182,7 +182,8 @@ not a verified real-time claim.
 - **Port in use:** run `& 'tools\nd_run.ps1' status`; it prints the PID/name.
   Stop your other service or use `stop` for a process identified as this stack.
 - **Empty stock pages:** run `store-yahoo`, inspect failed ticker counts, and
-  check `NDR_EXPLORE_DIR`. A missing or null Yahoo field remains unavailable.
+  check `NDR_EXPLORE_DIR`. The stock view shows a fetch command when files are
+  absent; a missing or null Yahoo field remains unavailable.
 - **Live feed not running:** start `nd data live-refresh` in its own terminal;
   check `live_quotes.json` under the external store and its updated time.
 - **Yahoo 429/rate limit:** let the retry/backoff finish; reduce the fetch
@@ -204,6 +205,10 @@ then run `python -m niveshdristi auth reset` in the project environment and
 type `RESET` at the prompt. Restart the app and set a new passcode. The files
 are stored under `%LOCALAPPDATA%\NiveshDristi\user` by default, or the path in
 `NDR_USER_DATA_DIR`.
+
+On first run, pages open passcode setup. **Skip for now** stores a seven-day
+preference in the same user directory; Settings or the top bar can reopen
+setup later. The lock protects this device's app session, not local files.
 
 In Settings, choose Full, Reduced, or Off under Motion. With no saved browser
 choice, the OS `prefers-reduced-motion` setting supplies the initial choice.

@@ -134,6 +134,8 @@ local files. The API stays on localhost; the lock does not make LAN exposure
 safe. Passcode hashes and the separate session-signing secret are stored under
 `%LOCALAPPDATA%\NiveshDristi\user` (or `NDR_USER_DATA_DIR`). The login page
 states this limitation directly.
+On first run, the local proxy offers setup; **Skip for now** stores a seven-day
+preference in the same user directory. Settings remains a route back to setup.
 
 Motion preference is local to the browser in `localStorage` key `nd-motion`.
 Full, Reduced, and Off are available; without a saved choice the OS reduced
