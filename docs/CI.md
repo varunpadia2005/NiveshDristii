@@ -2,8 +2,11 @@
 
 ## What runs
 
-`.github/workflows/ci.yml` — one job per matrix cell (Python 3.11 and 3.13
-× ubuntu-latest and windows-latest), each executing the FULL phase gate:
+`.github/workflows/ci.yml` — one job per matrix cell (Python 3.13 ×
+ubuntu-latest and windows-latest), each executing the FULL phase gate
+(the 3.11 cells were removed in P11-A7: the constraints freeze has no
+scipy 1.18.1 distribution for 3.11 — CI run 43574549786 proved the
+install is impossible):
 
 ```
 python tools/phase1_gate.py --phase0 phase0_wt
@@ -37,16 +40,17 @@ The failing step prints the gate's named checks. Typical failures:
 - `INFO G04 Skipped` treated as FAILURE by the dedicated step.
 Matrix dimension in the job name tells you if it is OS- or version-specific.
 
-## What YOU must fill in before the first run
+## Action pins (supersedes the original pre-first-run instructions)
 
 Three action SHAs (policy: pin by commit SHA, tag noted in a comment):
-- `{SHA:checkout}` → actions/checkout (v4/v5)
-- `{SHA:setup-python}` → actions/setup-python (v5)
-- `{SHA:cache}` → actions/cache (v4)
+- actions/checkout: `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` (v5.1.0)
+- actions/setup-python: `a26af69be951a213d495a4c3e4e4022e16d87065` (v5.6.0)
+- actions/cache: `0057852bfaa89a56745cba8c7296529d2fc39830` (v4.3.0)
 
 ## Runtime estimate
 
-~15–25 min wall clock for the 4-job matrix (suite ≈ 4.5 min + install
+Historical estimate, superseded by the two-cell Python 3.13 matrix:
+~15–25 min wall clock (suite ≈ 4.5 min + install
 ~2 min; Windows slower). pip cache keyed on pyproject + constraints.
 
 ## Reproducibility notes
@@ -60,5 +64,6 @@ Three action SHAs (policy: pin by commit SHA, tag noted in a comment):
   D1-proven in a throwaway clone: legacy diff vs 82f76d8 stays EMPTY and
   G03b md5 comparison passes on both CRLF and LF trees (raw output in
   p10_evidence.txt).
-- Nothing in the suite touches the network: providers are shells, LLM is
-  FakeLLM, and the gate's G18 proves the repo is unmodified by the run.
+- Tests block off-box connects via tests/network_guard.py; some tests use
+  loopback servers or asyncio. This requires a normal socket-capable host.
+  G18 proves repository write hygiene, not absence of network activity.

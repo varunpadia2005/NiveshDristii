@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import date, timedelta
+import time as clock
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import typer
 from rich.console import Console
@@ -21,6 +22,12 @@ from niveshdristi.config_loader import (
     load_strategy,
     load_universe,
 )
+from niveshdristi.core.errors import (
+    ConfigurationError,
+    DataError,
+    ProviderError,
+)
+from niveshdristi.core.signal import Signal
 
 app = typer.Typer(
     name="nd",
@@ -28,6 +35,63 @@ app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
 )
+
+
+def doctor(
+    ctx: typer.Context,
+    network: bool = typer.Option(False, "--network", help="Make one small Yahoo 1m/1d request"),
+) -> None:
+    """Inspect local data, feed heartbeat, runtime and listener status."""
+    import importlib.metadata
+    import socket
+    import time as clock
+
+    from niveshdristi.explore.service import explore_dir
+    from niveshdristi.services.external_store import read_health_status
+
+    status = read_health_status(store=explore_dir())
+    try:
+        yfinance_version = importlib.metadata.version("yfinance")
+    except importlib.metadata.PackageNotFoundError:
+        yfinance_version = "not installed"
+    listeners = {}
+    for port in (8000, 8501, 3000):
+        probe = socket.socket()
+        probe.settimeout(0.15)
+        try:
+            probe.connect(("127.0.0.1", port))
+            listeners[str(port)] = "listening"
+        except OSError:
+            listeners[str(port)] = "not listening"
+        finally:
+            probe.close()
+    status.update({"python": sys.version.split()[0], "yfinance": yfinance_version,
+                   "ports": listeners})
+    if network:
+        started = clock.monotonic()
+        try:
+            import yfinance as yf
+
+            frame = yf.Ticker("RELIANCE.NS").history(period="1d", interval="1m")
+            latency = round(clock.monotonic() - started, 3)
+            status["network_probe"] = {"ok": frame is not None and not frame.empty,
+                                       "latency_s": latency,
+                                       "rows": 0 if frame is None else len(frame),
+                                       "last_bar": (
+                                           frame.index[-1].isoformat()
+                                           if frame is not None and not frame.empty else None
+                                       ),
+                                       "ticker": "RELIANCE.NS"}
+        except Exception as exc:
+            from niveshdristi.quotes.redaction import Redactor
+
+            status["network_probe"] = {"ok": False,
+                "error": Redactor.from_environment().redact_text(str(exc)),
+                "latency_s": round(clock.monotonic() - started, 3)}
+    if ctx.obj["json_output"]:
+        _output(status, True)
+    else:
+        _output(status, False)
 
 console = Console()
 
@@ -80,6 +144,22 @@ def main_callback(
     json_output: bool = typer.Option(False, "--json", "-j", help="Output as JSON"),
 ):
     _common_options(ctx, config_file, json_output)
+    # P16-A-5 (15-V F2): a cwd without config.yaml must produce the
+    # project's typed JSON error and exit 1 — never a FileNotFoundError
+    # traceback. The remedy names both supported paths: run from the
+    # project root, or pass the config file explicitly via --config/-c.
+    cfg_path = config_file if config_file is not None else Path("config.yaml")
+    if not cfg_path.exists():
+        _output(
+            {"status": "error",
+             "error": (
+                 f"config file not found: {cfg_path.resolve()} — run from "
+                 "the project root (where config.yaml lives) or pass "
+                 "--config/-c <path>"
+             )},
+            json_output,
+        )
+        raise typer.Exit(code=1)
 
 
 # ============================================================
@@ -110,31 +190,522 @@ def config(
 data_app = typer.Typer(help="Data management commands")
 app.add_typer(data_app, name="data")
 
+portfolio_app = typer.Typer(help="Local personal portfolio tools")
+
+
+def _parse_column_map(value: str) -> dict[str, str]:
+    result = {}
+    for pair in value.split(","):
+        if not pair.strip():
+            continue
+        field, separator, header = pair.partition("=")
+        if not separator or field.strip() not in {
+            "symbol", "quantity", "avg_cost", "exchange", "portfolio", "purchase_date"
+        }:
+            raise typer.BadParameter(
+                "--map uses field=header pairs: symbol,quantity,avg_cost,exchange,"
+                "portfolio,purchase_date"
+            )
+        result[field.strip()] = header.strip()
+    return result
+
+
+@portfolio_app.command("import")
+def portfolio_import(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False),
+    preview_only: bool = typer.Option(False, "--preview", help="Show mapped headers/counts only"),
+    column_map: str = typer.Option("", "--map", help="Generic field=CSV header mapping"),
+) -> None:
+    """Preview or import a local CSV of personal holdings."""
+    from niveshdristi.services.personal_holdings import parse_holdings, preview, save_import
+
+    mapping = _parse_column_map(column_map)
+    try:
+        if preview_only:
+            result = preview(file, mapping)
+        else:
+            parsed = parse_holdings(file, mapping)
+            result = save_import(parsed, file.name)
+        _output(result, True)
+    except (OSError, ValueError) as exc:
+        _output({"status": "error", "error": str(exc)}, True)
+        raise typer.Exit(code=2) from exc
+
+
+@portfolio_app.command("refresh-data")
+def portfolio_refresh_data(portfolio: str = typer.Option("Default", "--portfolio")) -> None:
+    """Refresh stored Explorer history for one imported local portfolio."""
+    from niveshdristi.explore.service import ExploreError, fetch_history
+    from niveshdristi.services.personal_holdings import user_data_dir
+
+    safe = "".join(char if char.isalnum() or char in "-_" else "_" for char in portfolio)
+    path = user_data_dir() / f"portfolio_{safe}.json"
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        _output({"status": "error", "error": "portfolio file unavailable"}, True)
+        raise typer.Exit(code=2) from exc
+    results = []
+    for holding in saved.get("holdings", []):
+        symbol = str(holding.get("symbol", ""))
+        try:
+            result = fetch_history(symbol, period="1Y")
+            results.append({"symbol": symbol, "status": "ok", "rows": len(result["bars"])})
+        except ExploreError as exc:
+            alternate = (symbol[:-3] + ".BO" if symbol.endswith(".NS") else
+                         symbol[:-3] + ".NS" if symbol.endswith(".BO") else None)
+            if alternate:
+                clock.sleep(2.1)
+                try:
+                    result = fetch_history(alternate, period="1Y")
+                    results.append({"symbol": alternate, "resolved_from": symbol,
+                                    "status": "ok", "rows": len(result["bars"])})
+                except ExploreError as alternate_error:
+                    results.append({"symbol": symbol, "status": "error",
+                                    "reason": f".NS/.BO lookup failed: {alternate_error.error}"})
+            else:
+                results.append({"symbol": symbol, "status": "error", "reason": exc.error})
+        clock.sleep(2.1)
+    try:
+        index = fetch_history("^NSEI", period="1Y")
+        results.append({"symbol": "^NSEI", "status": "ok", "rows": len(index["bars"])})
+    except ExploreError as exc:
+        results.append({"symbol": "^NSEI", "status": "error", "reason": exc.error})
+    _output({"portfolio": portfolio, "results": results,
+             "source": "Yahoo Finance via yfinance, unverified, possibly delayed"}, True)
+
+
+def _data_client_for(market_id: str) -> Any:
+    """P12-A composition point: the market's DataClient.
+
+    IN_NSE -> the yfinance adapter; US_NYSE -> the typed shell (every
+    role raises DataError — a US fetch can never be a silent empty).
+    Unknown markets raise a typed ConfigurationError.
+    """
+    # Importing the profile modules REGISTERS the markets (side effect by
+    # design — same pattern as services/fund.py). Without the US import,
+    # get_registry().get("US_NYSE") raises KeyError.
+    import niveshdristi.markets.in_nse.profile  # noqa: F401
+    import niveshdristi.markets.in_us.profile  # noqa: F401
+    from niveshdristi.core.errors import ConfigurationError
+    from niveshdristi.markets import get_registry
+    from niveshdristi.markets.in_nse.providers.yfinance_adapter import YFinanceClient
+    from niveshdristi.markets.in_us.providers.us_adapter import UsProviderShell
+
+    try:
+        get_registry().get(market_id)
+    except KeyError as exc:
+        raise ConfigurationError(
+            f"unknown market: {market_id!r}"
+        ) from exc
+    factories: dict[str, Any] = {
+        "IN_NSE": YFinanceClient,
+        "US_NYSE": UsProviderShell,
+    }
+    if market_id not in factories:
+        raise ConfigurationError(
+            f"no data provider registered for market {market_id!r}"
+        )
+    return cast(str, factories[market_id]())
+
+
+def _parse_window(start: str, end: str) -> tuple[date, date]:
+    """Parse the --start/--end window (ISO dates; start <= end)."""
+    s = date.fromisoformat(start)
+    e = date.fromisoformat(end)
+    if s > e:
+        raise ValueError("--start must not be after --end")
+    return s, e
+
+
+def _require_provider(provider: str) -> None:
+    """Only the registered provider name is accepted."""
+    if provider != "yfinance":
+        raise ConfigurationError(
+            f"unknown provider: {provider!r} (registered: 'yfinance')"
+        )
+
+
+def _fetch_report(
+    client: Any, tickers: list[str], start: date, end: date
+) -> list[dict[str, Any]]:
+    """Fetch prices per ticker and build the report rows (report-only:
+    nothing is stored — the paper fund's snapshots remain the only
+    price store, so replay is untouched)."""
+    rows: list[dict[str, Any]] = []
+    for ticker in tickers:
+        series = client.prices(ticker, start, end)
+        adjusted = series.adjusted
+        n = adjusted.height
+        dates = adjusted["date"].to_list() if n else []
+        rows.append(
+            {
+                "symbol": series.symbol,
+                "rows": n,
+                "first": str(dates[0])[:10] if n else None,
+                "last": str(dates[-1])[:10] if n else None,
+            }
+        )
+    return rows
+
+
+def _require_prices(series: Any, ticker: str, as_of_d: date) -> Any:
+    """Refuse empty price sets (typed, never a silent empty)."""
+    if series.adjusted.height == 0:
+        raise DataError(f"no prices for {ticker!r} as of {as_of_d.isoformat()}")
+    return series.adjusted
+
+
+# ============================================================
+# Display-only quote commands (provider-neutral; synthetic by default)
+# ============================================================
+
+quotes_app = typer.Typer(help="Display-only broker/vendor quote commands")
+app.add_typer(quotes_app, name="quotes")
+quotes_profile_app = typer.Typer(help="Owner-documented HTTP quote profiles")
+quotes_app.add_typer(quotes_profile_app, name="profile")
+
+
+@quotes_profile_app.command("example")
+def quotes_profile_example(ctx: typer.Context) -> None:
+    from niveshdristi.quotes.http_adapter import example_profile
+
+    _output(example_profile(), True)
+
+
+@quotes_profile_app.command("validate")
+def quotes_profile_validate(ctx: typer.Context, path: Path | None = typer.Argument(None)) -> None:
+    from niveshdristi.quotes.http_adapter import ConfigurationError, load_profile, profile_path
+
+    try:
+        profile = load_profile(path or profile_path())
+    except ConfigurationError as exc:
+        _output(exc.to_payload(), ctx.obj["json_output"])
+        raise typer.Exit(1) from None
+    _output({"valid": True, "provider": profile["provider_name"],
+             "freshness_label": profile["freshness_label"]}, ctx.obj["json_output"])
+
+
+@quotes_app.command("get")
+def quotes_get(
+    ctx: typer.Context,
+    symbols: list[str] = typer.Argument(..., help="One or more ticker symbols"),
+    exchange: str = typer.Option("NSE", "--exchange", "-e", help="NSE or BSE"),
+) -> None:
+    """Show provider quotes; without a registered adapter, use labelled fake data."""
+    from niveshdristi.quotes import (
+        FakeQuoteProvider,
+        QuoteError,
+        QuoteService,
+        provider_registry,
+    )
+
+    provider = provider_registry.get_real() or FakeQuoteProvider()
+    try:
+        quotes = QuoteService(provider).get_quotes(symbols, exchange)
+    except QuoteError as exc:
+        _output(exc.to_payload(), ctx.obj["json_output"])
+        raise typer.Exit(code=exc.status_code) from None
+    _output({
+        "provider": provider.name,
+        "real_provider_configured": provider_registry.configured,
+        "quote_notice": "BROKER/VENDOR QUOTE, NOT FUND DATA, NOT INVESTMENT ADVICE",
+        "quotes": [quote.to_dict() for quote in quotes],
+    }, ctx.obj["json_output"])
+
+
+@quotes_app.command("status")
+def quotes_status(ctx: typer.Context) -> None:
+    """Show provider and credential presence; never print credential values."""
+    from niveshdristi.quotes import credential_status, provider_registry
+
+    payload = {
+        "provider": provider_registry.name,
+        "real_provider_configured": provider_registry.configured,
+        "configuration_note": (
+            "real provider configured" if provider_registry.configured
+            else "no real provider configured; quotes get uses synthetic fake data"
+        ),
+        **credential_status(),
+    }
+    _output(payload, ctx.obj["json_output"])
+
+
+names_app = typer.Typer(help="Listed-company names (NSE/BSE) — the "
+                             "only commands that contact the exchanges, "
+                             "and only when you run refresh")
+data_app.add_typer(names_app, name="names")
+
+
+@names_app.command("import")
+def names_import(ctx: typer.Context,
+                 from_file: Path = typer.Option(..., "--from-file"),
+                 exchange: str = typer.Option("auto", "--exchange"),
+                 dry_run: bool = typer.Option(False, "--dry-run")) -> None:
+    from niveshdristi.names.import_file import NamesImportError, import_names, preview
+    from niveshdristi.names.refresh import names_dir
+
+    try:
+        _output(preview(from_file), ctx.obj["json_output"])
+        report = import_names(from_file, names_dir(), exchange, dry_run)
+    except NamesImportError as exc:
+        _output({"error": str(exc), "hint": "review CSV columns and equity classification"},
+                ctx.obj["json_output"])
+        raise typer.Exit(1) from None
+    _output(report, ctx.obj["json_output"])
+
+
+@names_app.command("refresh")
+def names_refresh(
+    ctx: typer.Context,
+    source: str = typer.Option("all", "--source",
+                               help="nse | bse | all"),
+    dry_run: bool = typer.Option(False, "--dry-run",
+                                 help="fetch and report, write nothing"),
+    store: str | None = typer.Option(
+        None, "--store", help="Override the names directory "
+        "(default: NDR_NAMES_DIR or the platform data dir)"),
+) -> None:
+    """Download the official exchange name lists (NSE equity master,
+    BSE scrip list), merge them, and store them OUTSIDE the repo.
+
+    This is the ONLY command that contacts the exchanges for names;
+    the app and web UI read only the stored file (offline). If an
+    exchange refuses, the previous good file is kept and the failure
+    is reported with {error, hint}.
+    """
+    from niveshdristi.names.refresh import (
+        NamesRefreshError,
+        names_dir,
+    )
+    from niveshdristi.names.refresh import (
+        refresh as names_refresh_run,
+    )
+
+    if source not in ("nse", "bse", "all"):
+        _output({"status": "error",
+                 "error": f"unknown source: {source!r}",
+                 "hint": "use --source nse, bse or all"},
+                ctx.obj["json_output"])
+        raise typer.Exit(code=2)
+    target = Path(store) if store else names_dir()
+    try:
+        report = names_refresh_run(target, source=source, dry_run=dry_run)
+    except NamesRefreshError as exc:
+        _output({"status": "error", "error": str(exc),
+                 "hint": "the previous stored file was kept; try again "
+                         "later or download the exchange file by hand"},
+                ctx.obj["json_output"])
+        raise typer.Exit(code=1) from exc
+    payload = {"status": "ok", "dry_run": dry_run, "path": str(target),
+               "sources": report["sources"],
+               "merged_total": report["merged_total"],
+               "merged_by_isin": report["merged_by_isin"],
+               "conflicts": report["conflicts"],
+               "duplicates": report["duplicates"],
+               "retrieved_at": report["retrieved_at"]}
+    _output(payload, ctx.obj["json_output"])
+
+
+@names_app.command("status")
+def names_status(
+    ctx: typer.Context,
+    store: str | None = typer.Option(
+        None, "--store", help="Override the names directory "
+        "(default: NDR_NAMES_DIR or the platform data dir)"),
+) -> None:
+    """Show the stored names table: counts, sources, retrieval time."""
+    from niveshdristi.names.refresh import names_dir
+    from niveshdristi.names.refresh import status as names_status_run
+
+    target = Path(store) if store else names_dir()
+    st = names_status_run(target)
+    if not st.get("stored"):
+        _output({"status": "empty", "path": st["path"], "hint": st["hint"]},
+                ctx.obj["json_output"])
+        return
+    _output({"status": "ok", "path": st["path"],
+             "merged_total": st["meta"].get("merged_total"),
+             "retrieved_at": st["meta"].get("retrieved_at"),
+             "sources": st["meta"].get("sources"),
+             "csv_rows": st.get("csv_rows")}, ctx.obj["json_output"])
+
+
+@data_app.command("explore")
+def data_explore(
+    ctx: typer.Context,
+    symbol: str = typer.Argument(..., help="NSE ticker (e.g. RELIANCE)"),
+    period: str = typer.Option("1Y", "--period", help="1M/3M/6M/1Y/5Y/max"),
+    refresh: bool = typer.Option(False, "--refresh",
+                                 help="bypass the cache within the rate limit"),
+    store: str | None = typer.Option(
+        None, "--store", help="Override the explore cache directory "
+        "(default: NDR_EXPLORE_DIR or the platform data dir)"),
+    bars: bool = typer.Option(False, "--bars",
+                              help="dump the bar list (not just a summary)"),
+) -> None:
+    """Fetch real daily OHLCV for SYMBOL via yfinance (explicit
+    network call, clearly labelled unverified third-party data).
+    Results are cached in NDR_EXPLORE_DIR (outside the repo)."""
+    from niveshdristi.explore.service import (
+        ExploreError,
+        explore_dir,
+    )
+    from niveshdristi.explore.service import (
+        fetch_history as _fh,
+    )
+
+    target = Path(store) if store else explore_dir()
+    try:
+        result = _fh(symbol, period, refresh=refresh, store=target)
+    except ExploreError as exc:
+        _output({"status": "error", "error": exc.error, "hint": exc.hint},
+                ctx.obj["json_output"])
+        raise typer.Exit(code=1) from exc
+    payload = {k: v for k, v in result.items()
+               if k != "bars"} if not bars else result
+    _output(payload, ctx.obj["json_output"])
+
 
 @data_app.command("fetch")
 def data_fetch(
     ctx: typer.Context,
     tickers: list[str] = typer.Argument(..., help="Tickers to fetch"),
     start: str | None = typer.Option(None, "--start", help="Start date (YYYY-MM-DD)"),
-    end: str | None = typer.Option(None, "--end", help="End date (YYYY-MM-DD)"),
+    end: str | None = typer.Option(
+        None, "--end",
+        help="End date (YYYY-MM-DD), exclusive (last row is before it)",
+    ),
     provider: str = typer.Option("yfinance", "--provider", "-p", help="Data provider"),
-    force: bool = typer.Option(False, "--force", help="Force refresh"),
+    force: bool = typer.Option(
+        False, "--force",
+        help="Echoed in the report only: nothing is cached, so there is nothing to skip",
+    ),
+    market: str = typer.Option("IN_NSE", "--market", help="Market id"),
 ):
-    """Not available yet: no verified data source. (Stub kept for interface stability.)"""
-    _diagnostic(f"Not implemented yet: fetch {tickers} from {provider}", ctx.obj["json_output"])
-    _output({"status": "not_implemented"}, ctx.obj["json_output"])
+    """Fetch daily prices for TICKERS through the market's data provider
+    and print a JSON report (report-only; nothing is stored)."""
+    from niveshdristi.core.errors import (
+        ConfigurationError,
+        DataError,
+    )
+
+    if start is None or end is None:
+        _output(
+            {"status": "error",
+             "error": "--start and --end are required (YYYY-MM-DD)"},
+            ctx.obj["json_output"],
+        )
+        raise typer.Exit(code=2)
+    try:
+        s, e = _parse_window(start, end)
+        _require_provider(provider)
+        client = _data_client_for(market)
+        symbols = _fetch_report(client, list(tickers), s, e)
+    except (DataError, ConfigurationError, ProviderError, ValueError) as exc:
+        _output({"status": "error", "error": str(exc)}, ctx.obj["json_output"])
+        raise typer.Exit(code=1) from exc
+    _output(
+        {"status": "ok", "provider": provider, "market": market,
+         "force": force, "symbols": symbols},
+        ctx.obj["json_output"],
+    )
 
 
 @data_app.command("refresh")
 def data_refresh(
     ctx: typer.Context,
     universe: str = typer.Option("nifty50", "--universe", "-u", help="Universe name"),
+    start: str | None = typer.Option(None, "--start", help="Start date (YYYY-MM-DD)"),
+    end: str | None = typer.Option(
+        None, "--end",
+        help="End date (YYYY-MM-DD), exclusive (last row is before it)",
+    ),
     provider: str = typer.Option("yfinance", "--provider", "-p", help="Data provider"),
-    force: bool = typer.Option(False, "--force", help="Force refresh"),
+    force: bool = typer.Option(
+        False, "--force",
+        help="Echoed in the report only: nothing is cached, so there is nothing to skip",
+    ),
 ):
-    """Not available yet: no verified data source. (Stub kept for interface stability.)"""
-    _diagnostic(f"Not implemented yet: refresh {universe} from {provider}", ctx.obj["json_output"])
-    _output({"status": "not_implemented"}, ctx.obj["json_output"])
+    """Re-fetch daily prices for every ticker in a universe YAML and
+    print a JSON report (report-only; nothing is stored)."""
+    from niveshdristi.core.errors import (
+        ConfigurationError,
+        DataError,
+    )
+
+    if start is None or end is None:
+        _output(
+            {"status": "error",
+             "error": "--start and --end are required (YYYY-MM-DD)"},
+            ctx.obj["json_output"],
+        )
+        raise typer.Exit(code=2)
+    try:
+        uni = load_universe(universe, universes_dir=Path("universes"))
+        s, e = _parse_window(start, end)
+        _require_provider(provider)
+        client = _data_client_for(uni.market_id)
+        symbols = _fetch_report(client, list(uni.tickers), s, e)
+    except (DataError, ConfigurationError, ProviderError, ValueError) as exc:
+        _output({"status": "error", "error": str(exc)}, ctx.obj["json_output"])
+        raise typer.Exit(code=1) from exc
+    _output(
+        {"status": "ok", "provider": provider, "universe": universe,
+         "market": uni.market_id, "force": force, "symbols": symbols},
+        ctx.obj["json_output"],
+    )
+
+
+@data_app.command("store-yahoo")
+def data_store_yahoo(ctx: typer.Context,
+                     universe: str = typer.Option('nifty50', '--universe'),
+                     tickers: str = typer.Option('', '--tickers'),
+                     limit: int | None = typer.Option(None, '--limit'),
+                     period: str = typer.Option('1y', '--period'),
+                     out: Path | None = typer.Option(None, '--out'),
+                     max_age_hours: float = typer.Option(12, '--max-age-hours')) -> None:
+    """Store unverified Yahoo history and fundamentals for display only."""
+    from niveshdristi.explore.bulk import fetch_bulk, write_universe
+    from niveshdristi.explore.service import explore_dir
+
+    if tickers:
+        symbols = [part.strip().upper() for part in tickers.split(',') if part.strip()]
+    else:
+        from niveshdristi.config_loader import load_universe
+        symbols = load_universe(universe).tickers
+    target = out or explore_dir()
+    result = fetch_bulk(symbols, target, period=period,
+                        limit=limit, max_age_hours=max_age_hours)
+    if not tickers and universe in ("nifty50", "nifty100"):
+        write_universe(universe, symbols, target)
+    _output(dict(result), ctx.obj['json_output'])
+
+
+@data_app.command("live-refresh")
+def data_live_refresh(
+    universe: str = typer.Option("", "--universe"),
+    symbols: str = typer.Option("", "--symbols"),
+    limit: int = typer.Option(50, "--limit"),
+    out: Path | None = typer.Option(None, "--out"),
+) -> None:
+    """Refresh requested NSE quotes into the external display store."""
+    from niveshdristi.config_loader import load_universe
+    from niveshdristi.explore.live import LiveQuoteRefresher, live_refresh_loop
+    from niveshdristi.explore.service import explore_dir
+
+    selected = [part.strip().upper() for part in symbols.split(",") if part.strip()]
+    if universe or not selected:
+        selected.extend(load_universe(universe or "nifty50").tickers)
+    selected = list(dict.fromkeys(selected))
+    if limit < 1:
+        raise typer.BadParameter("--limit must be positive")
+    selected = selected[:limit]
+    target = out or explore_dir()
+    typer.echo(f"Refreshing {len(selected)} symbols into {target}; Ctrl+C to stop")
+    refresher = LiveQuoteRefresher(snapshot_store=target, cap=50)
+    live_refresh_loop(refresher, selected)
+    typer.echo("Live refresh stopped")
 
 
 # ============================================================
@@ -150,10 +721,74 @@ def signals_generate(
     ctx: typer.Context,
     ticker: str = typer.Argument(..., help="Ticker symbol"),
     as_of: str | None = typer.Option(None, "--as-of", help="As-of date (YYYY-MM-DD)"),
+    market: str = typer.Option("IN_NSE", "--market", help="Market id"),
 ):
-    """Not available yet: no verified data source. (Stub kept for interface stability.)"""
-    _diagnostic(f"Not implemented yet: generate signal for {ticker}", ctx.obj["json_output"])
-    _output({"status": "not_implemented"}, ctx.obj["json_output"])
+    """Generate signals for TICKER as-of a date through the market's
+    data provider and the live model bundle (JSON, report-only)."""
+    import polars as pl
+
+    from niveshdristi.core.alpha import AsOfContext
+    from niveshdristi.core.errors import (
+        ConfigurationError,
+        DataError,
+    )
+    from niveshdristi.engine.advance import ModelBundle
+    from niveshdristi.marketdata.context import build_from_full_frames
+    from niveshdristi.portfolio.blending import blend_convictions
+
+    as_of_d = _today() if as_of is None else date.fromisoformat(as_of)
+    try:
+        client = _data_client_for(market)
+        bundle = ModelBundle(_live_models_bundle())
+        # Window derivation matches the paper composition's seam
+        # (sessions * _CALENDAR_DAYS_PER_SESSION, max live warmup 200).
+        max_hist = max(
+            (getattr(m, "min_history_sessions", 0) for m in bundle.models),
+            default=0,
+        )
+        start = as_of_d - timedelta(days=int(max_hist * 1.5))
+        series = client.prices(ticker, start, as_of_d, as_of=as_of_d)
+        adjusted = _require_prices(series, ticker, as_of_d)
+        # The ta_ensemble's legacy indicators consume adj_close/adj_high/
+        # adj_low (documented convention, test_paper_cli.py fake frames):
+        # auto_adjust=true semantics make the adjusted OHLC the aliases.
+        model_frame = adjusted.with_columns(
+            pl.col("close").alias("adj_close"),
+            pl.col("high").alias("adj_high"),
+            pl.col("low").alias("adj_low"),
+        )
+        inputs = build_from_full_frames(as_of=as_of_d, prices={ticker: model_frame})
+        signals: list[Signal] = []
+        for model in bundle.models:
+            signals.extend(
+                model.predict(
+                    AsOfContext(
+                        as_of=datetime.combine(as_of_d, time(15, 30), tzinfo=UTC),
+                        universe=(),
+                        market_id=market,
+                    ),
+                    inputs,
+                )
+            )
+        blended = blend_convictions(
+            bundle.as_strategy_models(),
+            signals,
+            known_model_ids=bundle.known_ids,
+        )
+    except (DataError, ConfigurationError, ProviderError, ValueError) as exc:
+        _output({"status": "error", "error": str(exc)}, ctx.obj["json_output"])
+        raise typer.Exit(code=1) from exc
+    _output(
+        {"status": "ok", "ticker": ticker, "as_of": as_of_d.isoformat(),
+         "market": market,
+         "signals": [
+             {"model_id": sig.model_id, "symbol": sig.instrument.symbol,
+              "conviction": sig.conviction}
+             for sig in signals
+         ],
+         "blended": blended},
+        ctx.obj["json_output"],
+    )
 
 
 # ============================================================
@@ -304,6 +939,11 @@ def _paper_fetch_bars(universe: list[str], start: date, end: date) -> dict:
             f"{symbol}.NS", start, end, auto_adjust=True
         )
         pdf = hist.reset_index()
+        # P13-A #2: an UNNAMED DatetimeIndex resets to "index" — rename the
+        # first column to "date" (same convention as the marketdata
+        # adapter's _to_polars); named indexes keep their name.
+        if pdf.columns[0] != "date":
+            pdf = pdf.rename(columns={pdf.columns[0]: "date"})
         pdf.columns = [str(c).lower() for c in pdf.columns]
 
         out[symbol] = pl.from_pandas(pdf)
@@ -553,7 +1193,11 @@ def paper_tick(
             "tick-failure-halted", fund_id=fund_id, reason=str(exc)
         )
         _output(
-            {"status": "failure", "halted": True, "reason": str(exc)},
+            {"status": "failure", "halted": True, "reason": str(exc),
+             "next_step": (
+                 "resume with: nd paper resume --note '<reason>' "
+                 "--as-of <next session>"
+             )},
             ctx.obj["json_output"],
         )
         raise typer.Exit(code=1) from exc
@@ -1140,6 +1784,30 @@ def models(ctx: typer.Context):
 def models_list(ctx: typer.Context):
     """Typer turns 'models list' into a subcommand; flat alias for humans."""
     models(ctx)
+
+
+# Register added root commands after the original command tree to keep its
+# help order stable for existing users and scripts.
+app.add_typer(portfolio_app, name="portfolio")
+app.command("doctor")(doctor)
+
+auth_app = typer.Typer(help="Local app lock commands")
+
+
+@auth_app.command("reset")
+def auth_reset() -> None:
+    """Remove this device's local passcode and session files."""
+    from niveshdristi.services.personal_holdings import user_data_dir
+
+    if typer.prompt("Type RESET to remove the local passcode and session") != "RESET":
+        raise typer.Abort()
+    root = user_data_dir()
+    for filename in ("auth.json", "session.secret", "auth-lockout.json"):
+        (root / filename).unlink(missing_ok=True)
+    typer.echo("Local passcode and session files removed.")
+
+
+app.add_typer(auth_app, name="auth")
 
 
 # ============================================================

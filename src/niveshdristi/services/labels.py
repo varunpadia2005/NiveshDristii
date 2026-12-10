@@ -17,4 +17,18 @@ def market_labels(profile: Any = None) -> dict[str, str]:
         "market_name": profile.name,
         "currency_code": profile.currency,  # ISO code, never a symbol
         "timezone": profile.timezone,
+        "digit_grouping": profile.digit_grouping,
+        "default_universe": profile.default_universe,
     }
+
+
+def market_index_symbols() -> tuple[str, ...]:
+    from niveshdristi.markets.context import market_index_symbols as get_symbols
+
+    return get_symbols()
+
+
+def benchmark_symbol() -> str:
+    from niveshdristi.markets.context import default_profile
+
+    return default_profile().benchmark_symbol

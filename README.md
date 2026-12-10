@@ -59,8 +59,12 @@ docs/CI.md and docs/RESTORE.md.
 
 `nd --help` — validate, config, models, paper (create/tick/status/verify/
 replay/explain/...), backtest run (offline over stored snapshots).
-`nd data fetch`, `nd data refresh`, `nd signals generate` are stubs ("Not
-available yet: no verified data source").
+`nd data fetch TICKERS --start --end` and `nd data refresh --universe
+--start --end` fetch daily prices through the market's data provider and
+print a report-only JSON summary (nothing is stored; US_NYSE refuses
+with a typed error — no verified US source). `nd signals generate TICKER
+--as-of` runs the live model bundle over fetched prices and prints the
+per-model signals and blended convictions.
 
 ## Docs
 
@@ -77,7 +81,59 @@ available yet: no verified data source").
 
 ## Status
 
-Phase 10 (hardening). CI: GitHub Actions (see docs/CI.md; fill the three
-action SHAs before the first push). Known blocked items: official 2026 NSE
+### Real-time quotes (in progress)
+
+The CLI defaults to clearly labelled synthetic quotes. The web API refuses
+quotes until an external HTTP profile is configured. A provider-neutral
+HTTP adapter exists; no live vendor profile has been verified. To configure:
+
+1. Get a key from your provider's official page and read its quote API docs.
+2. Run `nd quotes profile example` and fill every placeholder from those docs.
+   The profile uses `batch.style` = `comma`, `repeated`, or `single`;
+   `batch.param` names the repeated query parameter. Path placeholders contain
+   encoded provider symbols. Response paths accept dotted paths or JSON pointers.
+   Batch mappings require `list_path` and `symbol`; all numeric fields and
+   a timezone-aware exchange timestamp are required. `timestamp_format` is
+   `iso8601` or a Python strptime format with timezone information.
+3. Save JSON outside the repository and set `NDR_QUOTES_PROFILE` to its path
+   (default: `%LOCALAPPDATA%\NiveshDristi\quotes_profile.json`).
+4. Set credentials using the environment or an external token file; never
+   put values in the profile. `auth.value_env` must name one of the two
+   allowed environment variables. The adapter reads the external token file
+   only when that environment credential is absent.
+5. Run `nd quotes profile validate`, then `nd quotes get RELIANCE`.
+   Check coverage, freshness, timestamps and limits against the official docs.
+
+Optional `calendar` entries contain `exchange`, `opens_at` and `closes_at`
+as dated timezone-aware sessions from documented sources. An empty calendar
+disables polling. No market calendar is guessed. The adapter conservatively
+rejects labels containing “Live” pending vendor-specific review; never claim
+“Live” unless official docs support real-time data.
+
+Credentials are read from
+`NDR_QUOTES_API_KEY` / `NDR_QUOTES_ACCESS_TOKEN`, or a path in
+`NDR_QUOTES_TOKEN_FILE` pointing to a local token file outside the repo;
+values are never displayed or logged. A quote is never labelled “Live”
+unless the configured provider's documentation explicitly supports
+real-time freshness. Quote data is separate from fund data.
+
+BROKER/VENDOR QUOTE, NOT FUND DATA, NOT INVESTMENT ADVICE.
+
+For names, download exchange/broker equity masters using official sources,
+then run `nd data names import --from-file PATH --exchange nse --dry-run`
+(or `bse` / `auto`). Inspect the header, first three rows, conflicts and
+counts; repeat without `--dry-run` to store. Imports merge with stored names
+by ISIN, prefer the NSE ticker and retain BSE codes. BSE-only tickers remain
+searchable. NSE equity series EQ/BE/BZ are kept; BSE groups A/B/T/X/XT/Z
+and explicit equity segments are accepted; unknown layouts are refused.
+Production imports retain count-change and duplicate sanity checks;
+NSE-containing stores require at least 1,000 NSE rows. Dry-run permits tiny
+previews and does not write. Provenance records filename, SHA-256 and mtime.
+Neither the adapter nor CSV import guarantees that an owner's file covers
+all listed securities; review source coverage. BSE chart history is unavailable
+until its provider-symbol mapping has been verified.
+
+Historical Phase 10 status is superseded by docs/PROGRESS.md's later green
+CI records; action SHAs are already pinned (docs/CI.md). Known blocked items: official 2026 NSE
 holiday list, verified fee/tax rates, TRI benchmark, constituents,
 announcement-dated fundamentals — see docs/VERIFY.md.

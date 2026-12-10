@@ -118,3 +118,46 @@ def lean_for_position(symbol: str, signals: dict[str, dict]) -> str:
     """Icon+word lean for a position row (from the snapshot signals view)."""
     entry = signals.get(symbol)
     return lean_label(entry["conviction"]) if entry else "No opinion"
+
+
+def nav_series(fund_id: str, base: str | Path | None = None) -> list[dict]:
+    """Read-only view-model: one {session, equity} point per ledger record
+    (P18-UI-S3a). Pure read of the ledger — no computation, no clock."""
+    from niveshdristi.paper.fund import FundPaths
+    from niveshdristi.paper.ledger import PaperLedger
+
+    paths = FundPaths(base).for_fund(fund_id)
+    records = PaperLedger(paths.ledger).records()
+    return [{"session": r["session_date"], "equity": float(r["equity_after"])}
+            for r in records]
+
+
+def holdings_view(fund_id: str, base: str | Path | None = None) -> dict:
+    """P18-UI-S3d read-only view-model: per-holding name-agnostic rows
+    (symbol, quantity, avg_cost, last_close, value, unrealised P&L amount
+    and percent when avg_cost > 0, weight as a fraction of total value) +
+    a totals row. Every number derives from the ledger + stored snapshots;
+    avg_cost == 0 (entry at creation) renders as None P&L, never 0%."""
+    overview = fund_overview(fund_id, base=base)
+    rows = []
+    total_value = 0.0
+    for p in overview.get("positions_view", []):
+        qty = p.get("quantity") or 0
+        last = p.get("last_close")
+        avg = p.get("avg_cost") or 0.0
+        value = qty * last if last is not None else None
+        if value is not None:
+            total_value += value
+        pnl_amount = (qty * (last - avg)
+                      if last is not None and avg > 0 else None)
+        pnl_pct = ((last - avg) / avg * 100.0
+                   if last is not None and avg > 0 else None)
+        rows.append({"symbol": p["symbol"], "quantity": qty,
+                     "avg_cost": avg if avg > 0 else None,
+                     "last_close": last, "value": value,
+                     "pnl_amount": pnl_amount, "pnl_pct": pnl_pct})
+    for r in rows:
+        r["weight_pct"] = (r["value"] / total_value * 100.0
+                           if total_value and r["value"] is not None else None)
+    return {"as_of": overview.get("as_of"), "rows": rows,
+            "total_value": total_value or None}

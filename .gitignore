@@ -26,6 +26,20 @@ Thumbs.db
 cache/
 *.parquet
 *.duckdb
+user_data/
+personal_data/
+/portfolio_*.json
+/import_history.json
+/analysis_policy.json
+/settings.json
+/goals.json
+/manual_prices.json
+/asset_class_mapping.json
+auth.json
+session.secret
+auth-lockout.json
+passcode-skip.json
+.auth-setup.lock
 
 # Logs
 *.log
@@ -56,3 +70,10 @@ build/
 
 # Quarantine (cleanup)
 _quarantine/
+# P20-WEB: node tooling lives only in web/ (R4)
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+web/tsconfig.tsbuildinfo
+web/.eslint/
+web/*.tsbuildinfo

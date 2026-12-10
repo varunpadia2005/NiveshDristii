@@ -1,3 +1,223 @@
+# MARKETDATA-1X — offline profile adapter and instrument import (2026-12-07)
+
+Supersedes MARKETDATA-1S's pending adapter note: a config-driven HTTP
+adapter now reads documented fields from an external JSON profile.
+No vendor profile, key or live response has been verified. Added file
+instrument import, BSE-only search proof, provider-not-configured UI and
+root AGENTS.md. No ESLint config exists; Next 16 removed next lint, so
+web lint now uses tsc --noEmit without dependencies or lockfile changes.
+TypeScript and lint passed. Build failed in Turbopack CSS child-process
+connection; full gate, socket/asyncio tests and Playwright NOT RUN here.
+BSE history remains unavailable without a verified provider-symbol mapping.
+
+Historical CI NOT RUN / unfilled-pin / first-push notes below describe
+their original execution dates. They are superseded by Phase 11-A12 S5,
+Phase 11-A13 S5 and later recorded green CI runs (including 44870432495).
+Current workflow pins are listed in docs/CI.md; CI was not queried live.
+
+# MARKETDATA-1S — quote foundation (2026-12-07)
+
+Added provider-neutral quote models, validation, synthetic provider,
+cache, server-side rate limiter and redaction, plus CLI, GET route logic
+and Explorer/Stock detail quote headers. The real provider adapter is
+pending official documentation. Full gate and live-provider checks are
+left to the owner because this sandbox blocks network and loopback.
+
+# EXPLORER-1 — Market Explorer (2026-11-28)
+
+src/niveshdristi/explore/service.py: fetch_history(symbol, period)
+-> {bars, meta, banner, source, from_cache, cache_age_s}; rate limit
+(min 2s, max 30/hour); 12h TTL cache in NDR_EXPLORE_DIR; atomic
+writes; symbol validation ^[A-Z0-9&-]{1,20}$; typed ExploreError.
+
+webapi: GET /api/explore + /api/explore-limits. Web: /explorer page.
+CLI: nd data explore. Commits: fd2a850, 0158e73, e9c0a61, 535c617,
+397ad61. Fresh-clone sim GATE PASS 41/41 (792 passed, 1 xfail).
+Playwright: search "reli" -> dropdown, load RELIANCE -> candles
+visible, crosshair matches stored values, no console errors,
+loopback-only requests.
+
+# WEB-FEAT-1 — pro chart (2026-11-28)
+
+S0: candles are DAILY from stored snapshots (date/close/high/low/volume
+per bar, no intraday time, no open field in demo funds). Library
+decision: lightweight-charts 5.2.1 (TradingView, Apache-2.0) — native
+candlestick, crosshair with labels, drag-pan, wheel/pinch zoom;
+Chart.js+financial would need three plugins plus a custom crosshair.
+
+Commits: 6419049 PriceChart component (line/candle toggle, crosshair
+tooltip with date+O/H/L/C+change arrow+word, range pills, keyboard,
+volume histogram, dark/light, honest candle-disabled message);
+1a409a4 Stock detail + Dashboard NAV integration; b3f16ea drop
+chart.js/react-chartjs-2 (zero usages); 91b2fe1 perf page.
+
+S2 perf: 2000 candles pan avg 20.6ms / zoom avg 39.2ms. S4: Playwright
+verified crosshair (exact date 2026-09-08 Close 121.81 INR matches the
+API's 121.805282), drag-pan, wheel zoom, Reset; candle disabled with
+the honest message on demo funds (no open in snapshots); zero console
+errors; all requests loopback.
+
+# NAMES-API-1 — exchange name lists via an explicit refresh (2026-11-28)
+
+S0 probes: NSE equity master 200 text/csv 2636 rows from BOTH
+archives.nseindia.com and nsearchives.nseindia.com; BSE
+api.bseindia.com returns the homepage HTML / 403 Access Denied
+(bot-gate) — BSE NOT AVAILABLE, NSE-only for now (the refresh command
+supports --source bse and reports the typed error).
+
+Commits: 46fff61 parser+merge; bac2541 fetch/sanity/storage; 0ab942c
+CLI (nd data names refresh/status); 8d82c14 resolver+webapi+web;
+d992123+fdc7305 Streamlit seam; ff1ee53 resolver moved into services
+(boundary-clean); 82d4fb4+fa83369 test fixes (CI named the hand-rolled
+_Skip). Mutations: ISIN-merge break -> FAIL; sanity-check removal ->
+truncated-file test FAIL.
+
+Real run for the owner: nd data names refresh into
+C:/Users/HP/AppData/Local/NiveshDristi/names - 2636 names;
+spot-checked RELIANCE/TCS/INFY/HDFCBANK/ICICIBANK/SBIN/ITC/LT/
+BHARTIARTL/KOTAKBANK - all correct names from the NSE response.
+
+# WEB-FIX-1 — web UI stuck on Loading (2026-11-28)
+
+Reproduction (fresh clone, npm run dev): dropdown empty + Loading
+forever on 127.0.0.1:3000; curl through the dev proxy worked on both
+hosts; Playwright saw zero /api requests from the page and an HMR
+WebSocket ERR_INVALID_HTTP_RESPONSE storm; the dev log showed
+"Blocked cross-origin request ... from 127.0.0.1" and an uncaught
+Shell TypeError (ov.limitation_codes undefined).
+
+Root causes fixed (a18a36c, 6429d45): FundProvider was never mounted
+(layout.tsx); Shell crashed on the missing field (fund_overview
+payload has no limitation_codes); Next 16 dev blocked cross-origin
+dev resources for 127.0.0.1 (allowedDevOrigins added); /favicon.ico
+returned a misleading 400 (owner's log) — unknown endpoints now 404
+with {error, hint} BEFORE fund validation. Required error state:
+API-not-reachable banner with a Retry button on every page; three
+states proven with Playwright (data loaded both hosts / API-down
+banner / recovery after Retry). Mutation: reverting the provider
+mount reproduces the bug (options empty, Loading forever).
+
+Gate: fresh-clone sim GATE PASS 41/41 (747 passed, 1 xfail) + replay
+green. Web checks: tsc 0, next build 0, npm audit 0 vulnerabilities.
+
+# Phase 20-WEB — Next.js frontend (2026-11-22)
+
+S0 gate-compatibility: no gate check objects to web/ or webapi (G02
+patterns are .py-only; G08/G10/G13/G14 scan explicit src dirs that do
+not include webapi; G19 key patterns absent). .gitignore gained
+web/node_modules/.next entries — and had to be RESTORED after the
+first append clobbered it (P20-WEB-5).
+
+S1: webapi stdlib server + 15 tests; mutation (validation removed) ->
+3 security tests FAIL. S2/S3: web/ shell + 10 pages. S4: tsc/build
+clean, npm audit 0 vulns. S5: Playwright wording + network audit on
+IN and US funds (all requests loopback; wording present on data
+pages; Settings banners added; provider fetch retry added after an
+intermittent empty selector). S6: fresh-clone sim GATE PASS 41/41
+(745 passed, 1 xfail) + replay green + COLUMNS=40/FORCE_COLOR/TZ=UTC
+green. CI run 45013798888 on b4046c8: all three jobs success.
+
+Streamlit UI untouched (fallback). Screenshots: demo_session/
+web_screenshots (36 PNGs).
+
+# Phase 19-LOOK — the visual layer (2026-11-22)
+
+A1/A2: ui/style.py is the single authorized CSS injector (st.html of a
+static literal); test_ui.py's dangerous-surface guard amended to
+allowlist ONLY that file, and tests/test_ui_style_guard.py enforces its
+rules (AST: no f-strings/%/.format, no script tags, no external
+URLs/@import, st.html receives the constant Name). Mutations all FAIL.
+
+Commits: 293d8f4 S1; 4c092d3 shell; S3a hero; 86c77e4 Watchlist;
+248d605 Stock Detail; e61b75e A3 compare fix; 4f43f75 banner de-dup;
+1958278 Holdings/Orders; 71d8e76 screenshot-driven fixes.
+
+S5: 45 screenshots (both funds, 1280x800, Overview also 390x844)
+reviewed; visible problems fixed (light default, header label, delta
+rounding, padding). Fresh-clone sim: GATE PASS 41/41 (730 passed, 1
+xfail) + replay/costs green + COLUMNS=40/FORCE_COLOR/TZ=UTC green.
+CI on 71d8e76: gate ubuntu, gate windows, coverage ALL success.
+
+# Phase 18-UI — retail-style UI redesign (2026-11-22)
+
+S0 audit: no stock names existed because universes carry bare ticker
+strings (schema cannot take a name field without config/gate changes)
+and ledger instruments have no name; demo funds use SYNxxx. Resolver:
+synthetic -> "Synthetic Co NNN (demo)"; else the ticker itself.
+
+Commits: 7b5834d design system; 2482195+3cb3565 resolver (wired into
+every symbol site); 56c926f Overview; ee6fc33 Watchlist; 248d605
+Stock Detail; 0e65265 Holdings+Orders; 387efb2 Backtest/Settings;
+9d96e78 S5 self-review; e3a5b3e CI-proof non-vacuity test (CI red
+44949027464 named by the diagnostic step; fixed).
+
+Gates: fresh-clone CI-exact sim GATE PASS 41/41 (723 passed, 1
+xfail) + replay/costs matrix green after page commits; env matrix
+COLUMNS=40 / FORCE_COLOR=1 / TZ=UTC green; PYTHONIOENCODING=cp1252
+shows ONE pre-existing unrelated failure (test_llm_runtime
+live-flag test, untouched by this phase — recorded finding). CI run
+44951103100: all three jobs success.
+
+CI round 2: run 45002083555 on 71d8e76 failed — the diagnostic named
+TestComparePayloadA3 (it read the local demo folder; same class as the
+P18-UI-9 mistake). Fixed in a70ecfe (P19-LOOK-10, generated demo fund
+in tmp_path); run 45002831755 on a70ecfe: gate ubuntu, gate windows,
+coverage ALL success. Note: tag p19look-complete points at 71d8e76
+(the pre-fix commit) — R5 forbids force-moving tags; left as-is with
+this disclosure (the fixed green HEAD is a70ecfe).
+
+Known issue recorded, not fixed: Deep-Dive compare panel crashes
+(KeyError: 'disclaimer', deep_dive_page.py:80 -> banners.py:15).
+
+# Phase 16-C — test-side encoding fix + deletion audit (2026-11-21)
+
+S1 AST audit (1b63ff2 vs HEAD, baacac1 vs HEAD): no dropped tests,
+asserts or raises in any file; no test IDs present at 1b63ff2 missing
+at HEAD; 697 collected = 696 passed + 1 xfailed. The two TestSignals-
+Generate tests lost in P16-A's split were restored in P16-B (233bfb9).
+
+Cause of the windows-only gate failure (named by the 16-B diagnostic
+step): windows CI pipes are cp1252 — the child CLI mangles the em-dash
+and rich renders ASCII box furniture (|/+) that _plain_cli_text does
+not strip, so the 'Commands config' marker lookup failed. RED
+reproduced locally with PYTHONIOENCODING=cp1252.
+
+Fix (authorized scope only, c0a9ac7): TestPythonMDunderMain builds the
+child env with PYTHONIOENCODING=utf-8 + PYTHONUTF8=1 and decodes both
+subprocess outputs with encoding="utf-8", errors="replace". Comparison
+semantics unchanged. GREEN under cp1252/utf-8 x COLUMNS 40/80/250,
+FORCE_COLOR=1, NO_COLOR=1; mutations (different __main__ tree, changed
+marker) both FAIL; restores proven by diff. Fresh-clone CI-exact sim:
+GATE PASS 41/41, 696 passed, 1 xfailed. CI run 44928932419: gate
+ubuntu / gate windows / coverage ALL success — first fully green run
+since the P16-A suite growth.
+
+# Phase 16-A — hardening from the 15-V findings (2026-11-21)
+
+S0 (read-only): reverse file order 686/1xf green; every test file alone
+green (no file fails alone); G14 type:ignore cap reconciled (cap is
+<=10, counting only core/markets/cli/engine/config_loader — advance.py:
+425 counts, llm/factory.py:35 sits outside the counted set). Four S0d
+mutations: recorder wiring caught (3 tests), 39-char pin caught, costs
+propagation caught (2), job-level runner.temp env ESCAPED -> P16-A-6.
+
+Items (RED->GREEN->MUTATION, one commit each, mutations only in the
+<TEMP> sim clone restored by file copies):
+1. P16-A-1 8e4d1a1 blend substance (F-g; blend keys are symbols, not
+   model ids — deviation from the brief recorded).
+2. P16-A-2 f92aa7f registry data_status pins (F-j; 8 stubs as-found,
+   not the 4 named in the brief — deviation recorded).
+3. P16-A-3 0cfa853 COLUMNS=40 help-tree robustness (F1).
+4. P16-A-4 236ddbb ci.yml fixture-fallback guard (F-m2).
+5. P16-A-5 167ac5b typed config error from a config-less cwd (F2;
+   config.py seam authorized by R6).
+6. P16-A-6 78f9aae job-level env runner.* guard (S0d escape).
+
+After each item: full gate in the sim clone (G01 requires a clean
+tree, so gates run pre-commit in the throwaway clone; real repo gated
+post-commit), core diff intact, replay/costs matrices green. Suite
+694 passed, 1 strict xfail.
+
 # Phase 1 Progress Report
 
 ## Phase numbering (CHANGELOG vs this file, derived P11-S3)
@@ -1513,3 +1733,539 @@ phase-1-complete). CI run status: NOT VERIFIED from this machine (no
 gh binary) — https://github.com/varunpadia2005/NiveshDristii/actions
 Tag p11a6-complete follows this commit and is pushed as a separate
 plain push (it carries this close-out commit to origin).
+
+## Phase 11-A7 S1 (RC-3): the two-market guard diffed against a DANGLING commit
+
+CI root cause (run 43574549786, coverage job): `fatal: bad revision
+'6948457'`. 6948457 is the ORIGINAL P10-S2 commit — amended away,
+reachable from no branch, tag, or origin ref (verified: `git branch -a
+--contains` and `git branch -r --contains` both empty) — it existed
+only in one machine's reflog, so the test passed locally and failed in
+any clone. Fix (APPROVED, scoped): the diff base is now **04c1501**,
+the on-branch P10-S2 commit — tree-identical for core/ and engine/
+(`git diff 6948457 04c1501 -- core engine` is EMPTY; `git diff
+04c1501 HEAD -- core engine` is EMPTY). The assertion is unchanged.
+- RED (full clone of HEAD): `bad revision '6948457'`, 1 failed —
+  reproduces CI exactly. GREEN (clone + patch): 1 passed. Mutation
+  (base back to 6948457 in the clone): BOTH tests fail in the clone.
+- tests/test_git_baselines_reachable.py (NEW): inventories every
+  git-base SHA hard-coded in a git-command line in tests/ and
+  tools/phase1_gate.py (currently 04c1501 + 82f76d8 ×2), asserts each
+  is an ancestor of HEAD, fails loudly when no .git exists (never
+  skips), and pins the expected bases so the inventory cannot silently
+  shrink.
+- Process note (honesty): a `git checkout -- tests/test_two_market.py`
+  during the mutation check DISCARDED the uncommitted RC-3 edit; it
+  was re-applied and re-verified (8 passed) before the gate.
+
+## Phase 11-A7 S2 (RC-2): the 3.11 CI cells removed — claimed-but-untested RISK recorded
+
+CI run 43574549786 proved both 3.11 cells CANNOT install: the
+constraints freeze (Windows × 3.13.7) pins scipy==1.18.1, which ships
+no 3.11 distribution → ResolutionImpossible at the install step
+(raw log in the run report). Per the approved option (a), the matrix
+is now `python-version: ["3.13"]` on ubuntu-latest + windows-latest;
+the coverage job was already 3.13-only. Guard:
+tests/test_ci_matrix_versions.py derives the allowed versions from the
+tracked freeze provenance in docs/CI.md (RED: 3.11 present → FAIL;
+GREEN after; mutation: re-adding 3.11 → FAIL). docs/CI.md's matrix
+description updated.
+
+**RISK (claimed but untested)**: `pyproject.toml:6` still says
+`requires-python = ">=3.11"` (and the mypy/ruff tool config references
+3.11), while CI now covers 3.13 ONLY and no 3.11 interpreter exists on
+this machine. 3.11 is NOT RUN anywhere. Proposed (NOT applied, needs
+approval): either raise the floor to ">=3.13" in a future commit, or
+generate a 3.11 constraints file in a real 3.11 environment later. No
+classifier is present in pyproject.toml.
+
+## Phase 11-A7 S3 (RC-1 + FULL OFFLINE SIMULATION)
+
+RC-1 applied: one `mkdir -p phase0_wt/tools` line in the worktree step
+(shell: bash, verified). Guard: tests/test_ci_worktree_step.py
+(RED without the line / GREEN with / mutation-delete → FAIL).
+
+**FULL OFFLINE MATRIX-JOB SIMULATION** (full clone + fresh venv + CI's
+exact install + every `run:` step verbatim, Windows/3.13): steps 1-4
+ALL exit 0 — line-ending policy, fixture bootstrap, worktree add,
+mkdir/cp (RC-1 VERIFIED WORKING). The gate step then FAILED with 6
+items, decoding to FOUR probable-CI failures beyond the approvals:
+
+- RC-4: the gate's pytest (phase1_gate.py:98, `pytest -v -p
+  no:cacheprovider`, no path argument) collects the worktree's own
+  frozen tests → `phase0_wt/tests/test_characterization.py` +
+  `test_imports.py` → 2 collection errors → G06 fails. MY local
+  phase0_wt happens to lack tests/ (masked for months). Proposed fix
+  (needs approval): collect `tests` explicitly in the gate's pytest
+  command.
+- RC-5: the fixture bootstrap left 5 TRACKED JSON fixtures modified
+  (tests/fixtures/*_reliance.json etc.) → G01 dirty. Mechanism: the
+  workflow normalizes the index to LF (autocrlf=input), while
+  tests/create_fixtures.py:137 writes with default text mode → CRLF on
+  a Windows runner. (Frozen legacy file — cannot edit.) ubuntu is
+  likely clean (LF). Proposed fix (needs approval): workflow-side
+  `git checkout -- tests/fixtures/` after the bootstrap, or drop the
+  windows cell.
+- RC-6 (CORRECTED after a manual comparator run): the phase0
+  comparator works with PYTHONPATH=phase0_root/src (manual run: __file__
+  under phase0_wt ✓). The gate fails because phase1_gate.py:47 keeps
+  --phase0 RELATIVE and ci.yml passes `--phase0 phase0_wt` → G04's
+  PYTHONPATH "phase0_wt\src" is resolved against cwd=phase0_wt (dead
+  entry) → the import falls through to the editable install
+  (sim/src/...) → "Phase0 __file__ not under phase0 root". The local
+  gates always passed an ABSOLUTE --phase0, masking it. Proposed fix
+  (needs approval): `.resolve()` the phase0_root at gate.py:47 (G05's
+  backtest step has the same relative-path hazard).
+- G01-dirty from the sim's own artifacts (gate.log, egg-info) — sim
+  artifact, listed for completeness.
+
+The simulation ran on Windows + local Python 3.13 and does NOT prove
+the Ubuntu leg; foreseeable differences: path separators (G04's
+"phase0" substring check), line endings (RC-5 is windows-only), cp/mkdir
+availability (bash step — fine), case sensitivity.
+
+## Phase 11-A7 S4-S5: push + CI run read (run 43620550944)
+
+Pushed: rebuild/v2 8f8e193..bc34ab3 (3 commits) + tag p11a7-complete;
+bundle rebuild-v2-p11a7.bundle verified. CI run 43620550944
+(head bc34ab3): **coverage job SUCCESS for the first time** (the RC-3
+fix holds); the matrix jobs now pass install/bootstrap/worktree (RC-1
++ RC-2 hold) and fail ONLY at the FULL-gate step — with EXACTLY the
+three findings the offline simulation predicted (raw API/log evidence):
+- RC-4: pytest "2 errors" (phase0_wt/tests collection, G06 collected=
+  663 passed=0).
+- RC-5: G01 dirty before AND after pytest (the 5 tracked fixture
+  JSONs regenerated by the bootstrap on BOTH ubuntu and windows).
+- RC-6: G04/G05 "Phase0 __file__ not under phase0 root:
+  /home/runner/work/NiveshDristii/NiveshDristii/src/..." (relative
+  --phase0 dead PYTHONPATH). G04's MD5 match still PASSES (config
+  content equality holds).
+All three need user approval (gate/tools/workflow edits outside this
+run's scopes). NOTHING in CI contradicts the offline simulation — the
+simulation is proven predictive.
+
+## Phase 11-A8 S1 (RC-6): --phase0 resolved to an absolute path
+
+RED in a full clone with CI's RELATIVE `--phase0 phase0_wt`: GATE FAIL
+(7) with G05 "Phase0 __file__ not under phase0 root:
+D:\Nivesh Dristi\NiveshDristii\src\..." (the editable tree) and an
+MD5-mismatch symptom (the phase0 comparator imported the WRONG tree,
+so it compared the wrong config). GREEN after the approved one-line
+fix (`.resolve()` at tools/phase1_gate.py:47): PASS G04 MD5 match +
+Phase0/Current __file__ checks + G05, with the SAME relative command.
+Guard: tests/test_gate_phase0_path.py parses the code path (the module
+executes the gate at import time, so importing is not possible);
+mutation (remove .resolve()) → FAIL, re-verified twice. The clone's
+remaining failures after the fix are exactly RC-4 (G06) and RC-5
+(G01) — fixed in S2/S3 of this run.
+
+## Phase 11-A8 S2 (RC-5): fixture-bootstrap dirt — mechanism per OS + fallback
+
+Diagnosis (clone + CI logs): the CI policy step (autocrlf=input +
+rm --cached + reset) LF-normalizes the checkout; create_fixtures.py:137
+writes with default text mode → CRLF on a WINDOWS runner → the 5
+tracked JSON fixtures show modified → G01 dirty (reproduced in the
+clone: policy+bootstrap → " M tests/fixtures/*.json" ×5). On UBUNTU
+the write is LF → clean — CI run 43620550944's ubuntu G01 dirty list
+contains ONLY "?? phase0_wt/" (no fixture JSONs), re-verified from the
+authenticated job log. git diff --ignore-cr-at-eol over the 5 files is
+EMPTY → content is byte-identical after EOL normalization → the
+approved FALLBACK precondition holds.
+
+The PREFERRED fix (newline="\n" in the writer) is IMPOSSIBLE:
+tests/create_fixtures.py is one of G03's three FROZEN legacy files
+(phase1_gate.py:136) — any edit fails G03. STOP-level conflict
+reported; the approved fallback was applied instead: BOTH bootstrap
+steps in ci.yml now end with `git checkout -- tests/fixtures/`.
+Guard: tests/test_fixture_bootstrap_clean.py — (1) determinism: the
+working-tree bytes of every tracked JSON equal the HEAD blob bytes
+modulo line endings (≥5 compared, index via git cat-file);
+(2) ci.yml contains the fallback in the bootstrap step. Mutation
+(remove the fallback) → FAIL. Process note: my first guard version
+double-prefixed the blob path (f"tests/fixtures/{name}" over an
+already-prefixed name) and an earlier `git checkout --` discarded the
+uncommitted RC-6-adjacent ci.yml edit — both caught and fixed before
+the gate.
+
+## Phase 11-A8 S3 (RC-4): the gate's pytest scoped to tests/
+
+RED in the full clone (whose phase0_wt is complete, as CI's is): bare
+pytest collects phase0_wt/tests/* → `ERROR phase0_wt/tests/
+test_imports.py` + `test_characterization.py` → the gate's G06 fails
+("collected=663 passed=0", 2 collection errors). GREEN with the
+approved one-line change (phase1_gate.py:99: the pytest command ends
+with `tests`): the same clone's G06 PASSES — collected=663,
+passed=662, xfailed=1, all node IDs under tests/. Guard:
+tests/test_gate_pytest_scope.py asserts the command scopes collection
+to tests/; mutation (remove it) → FAIL. G06's node-ID contract is
+unchanged and strict. The clone's only remaining failure after this
+fix is G01 (RC-5's fallback is committed but the clone predates it).
+
+## Phase 11-A8 S4: post-fix simulation — three fixes VERIFIED, one remaining blocker
+
+Simulation (fresh clone at f5f7d76, fresh venv, CI-exact install, every
+matrix-job step verbatim with the RELATIVE --phase0):
+- Line-ending policy 0; fixture bootstrap 0 + fallback 0 → **status
+  CLEAN after bootstrap (RC-5 verified in production form)**.
+- Worktree add/mkdir/cp all 0 (**RC-1 verified**).
+- Gate: **G04 ALL PASS (MD5 + both __file__ checks — RC-6 verified)**;
+  **G05 ALL PASS**; **G06 PASS collected=667 passed=666 xfailed=1, all
+  node IDs under tests/ (RC-4 verified)**.
+- REMAINING: G01 FAIL `?? phase0_wt/` (the worktree directory inside
+  the repo tree is untracked noise — CI's ubuntu log showed exactly
+  this) and G18 FAIL "3 zero-write violation(s)": the 3 legacy parquet
+  fixtures flagged "(new during gate)" (bootstrap-then-gate lifecycle
+  inside the tree; the local environment never shows this because the
+  local phase0_wt and fixture state predate the gates).
+
+ROOT: the phase0 worktree and its fixture copies live INSIDE the repo
+tree. One-line class of fixes (NONE within A8's approvals → STOP, do
+not push): (a) move the worktree outside the tree —
+`git worktree add "$RUNNER_TEMP/phase0_wt" 82f76d8` and pass that
+absolute path to --phase0 (matches the local convention, where
+phase0_wt lives outside and G01/G18 are clean); or (b) ignore the
+worktree dir in .gitignore (G18's manifest would still need the
+exclusion). Recommended: (a) — it also removes the G18 parquet flags
+if the fixtures move with it.
+
+## Phase 11-A9 S1 (W-1/W-2): the Phase-0 worktree relocated OUTSIDE the repo tree
+
+ci.yml (matrix job): the worktree is now created at
+`WT="$(cd "$RUNNER_TEMP" && pwd)/phase0_wt"` — cd+pwd NORMALIZES the
+Windows backslash path to forward slashes (pwd always emits /-paths;
+verified: cd 'D:\a\_temp' && pwd → /d/a/_temp); exported to the gate
+step via $GITHUB_ENV as PHASE0_WT; every reference (mkdir, both cps,
+the gate's --phase0) uses "$WT"/"$PHASE0_WT" — NO bare phase0_wt path
+remains in any gate step. cygpath was NOT used (absent on ubuntu).
+
+W-2: tests/test_ci_worktree_step.py's assertions updated to the new
+path strings ONLY (worktree add still targets 82f76d8, mkdir-before-cp
+still asserted). NEW guard tests/test_ci_worktree_outside_tree.py:
+worktree-add target is not in-tree; NO bare phase0_wt reference in any
+gate step (a bare reference = no $WT/$RUNNER_TEMP/$PHASE0_WT on the
+line); the gate consumes $PHASE0_WT; non-vacuity >= 3 references.
+Mutation (restore the in-tree target in the add line) → 2 guards FAIL;
+restored → 4 passed.
+
+Simulation note: a first outside-tree sim run failed on the CLONE's
+stale guard (the clone predated the W-2 update) meeting the new
+ci.yml — a sim-consistency artifact; the fix is to simulate from the
+COMMITTED HEAD (done after this commit).
+
+## Phase 11-A9 S1 simulation: GATE: PASS (41/41) with the warm-up; one approval left
+
+Definitive simulation (fresh clone at 760c864, fresh venv, CI-exact
+install, every matrix step verbatim, worktree OUTSIDE via
+WT="$(cd "$RUNNER_TEMP" && pwd)/phase0_wt"):
+- status EMPTY after bootstrap+fallback AND after the worktree step
+  (G01's phase0_wt noise ELIMINATED — W-1 verified).
+- Gate WITHOUT the warm-up: FAIL (1) — ONLY G18's 3 parquets "(new
+  during gate)" (the documented first-run artifact class; the 3
+  parquets are written BY test_characterization.py:64/228/230 —
+  create_fixtures.py creates only prices_reliance_30d.parquet; every
+  CI run is a fresh clone, so this fires on EVERY CI run).
+- Warm-up emulation (one `pytest tests/test_characterization.py -q`
+  before the gate — 10 passed in 2.8s): **GATE: PASS — 41/41
+  G-checks**, G01 clean, G18 "3 byte-identical legacy rewrite(s)
+  allowed", 669 passed/1 xfailed.
+
+STOP per spec (do not push): the warm-up step needs approval.
+Options: (a) RECOMMENDED — a pre-gate step
+`python -m pytest tests/test_characterization.py -q
+-p no:cacheprovider` in ci.yml (proven 41/41 above); (b) a G18
+allowlist edit — rejected: gate.py:778 documents "No allowlist is
+added for this". Residual risk for (a): CI's ubuntu G18 flagged 2
+tests/__pycache__ pyc files (writer not fully identified — the gate
+sets PYTHONDONTWRITEBYTECODE=1 for subprocesses; the sims never
+reproduce the pyc flags); if the pyc reappear on CI, the diagnosis
+and options follow in the next run.
+
+S2 Ubuntu static review: RUNNER_TEMP on ubuntu is /home/runner/work/_temp
+(no backslashes — the cd+pwd idiom is a no-op there ✓); case
+sensitivity: tools/dump_config.py + tools/compare_backtest.py tracked
+lowercase and referenced lowercase ✓; cp/mkdir flags POSIX-safe ✓;
+cygpath NOT used ✓; tool script line endings: tracked via
+text=auto (LF in repo) ✓; python_version/target-version 3.11 config
+references in pyproject are lint-only, not interpreter requirements ✓
+(the requires-python risk stays recorded from A7).
+
+## Phase 11-A10: the CI warm-up step — first fully green CI expected
+
+APPROVED one-step addition to the matrix job (between the fixture
+bootstrap/fallback and the FULL gate):
+  name: Warm up legacy characterization fixtures
+  shell: bash
+  env: PYTHONDONTWRITEBYTECODE: "1"
+  run: python -m pytest tests/test_characterization.py -q -p no:cacheprovider
+Disclosure: this is a CI-ORDERING choice — the legacy characterization
+tests WRITE their three fixture parquets on the first run in a fresh
+tree (gate.py:773-778 documents the class: "No allowlist is added for
+this"), so G18 would flag them "(new during gate)" on EVERY CI run
+(each run is a fresh clone); the warm-up pre-seeds them before the
+gate. G18 itself is UNCHANGED. The 2 tests/__pycache__ pyc flags from
+CI run 43620550944 remain UNRESOLVED until CI shows otherwise (they
+did not reproduce in any local simulation).
+
+Evidence: existing suite after the edit = 669 passed, 1 xfailed (no
+guard broke); FULL OFFLINE SIMULATION (fresh clone of the edited tree
+via patch, fresh venv, CI-exact install, every matrix step verbatim,
+worktree outside the clone via the cd+pwd/$RUNNER_TEMP idiom):
+line-ending 0, install 0, bootstrap 0 + fallback 0, warm-up 0 (10
+passed), worktree step 0, gate exit 0 → **GATE: PASS, 41/41
+G-checks**, G04/G05 must-RUN step 0, and `git status --porcelain`
+empty after each status-sensitive step.
+
+## Phase 11-A11: bytecode caches moved OUT of the repo tree in CI
+
+APPROVED one-block addition to the gate job: job-level
+`env: PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache` (the coverage
+job and all step-level env untouched). Diagnosis (run 44135780842,
+both OSes): G18 flagged 2 `tests/__pycache__` pyc "(new during gate)";
+(a) G18 detects a file absent at gate start with a post-marker mtime;
+(b) PYTHONDONTWRITEBYTECODE IS inherited by the gate's pytest
+subprocess (run() passes env=None → full inheritance; the gate sets it
+at module level) — yet the pyc appeared, i.e. the writer (pytest's
+import machinery for tests/__init__ + market_literals) ignores
+sys.dont_write_bytecode; (c) run()'s env=None inherits the FULL parent
+environment — PYTHONPYCACHEPREFIX reaches every subprocess. Evidence:
+the offline simulation with the prefix exported shows **0 pyc inside
+the clone** and **1397 pyc inside the prefix** after the full gate —
+necessary but NOT sufficient (local runs never reproduced the CI pyc
+writes, so CI is the final judge). Option (b) (a G18
+allowlist/tolerance) was REJECTED per the approval: gate.py:778
+documents "No allowlist is added for this" as a deliberate decision.
+
+## Phase 11-A11 S5: the run FAILED at startup — the approved placement is invalid on GitHub
+
+CI run 44558740064 (head cb9dfe4, push): created and updated at the
+same second (2026-11-19T15:47:19Z), conclusion failure, jobs listing
+EMPTY (total_count 0 via /runs/{id}/jobs, /attempts/1/jobs and
+check-runs for the commit) → the workflow NEVER instantiated its jobs:
+an instant startup-level failure. Root cause (GitHub docs, contexts
+reference): `jobs.<job_id>.env` supports only github, needs, strategy,
+matrix, vars, secrets, inputs — **the runner context is NOT
+available at job-level env** (it exists only once a runner is
+assigned). The approved placement
+`env: PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache` at JOB level
+therefore cannot evaluate → the workflow rejects → no gate ran at all
+(G18 was never reached).
+
+The offline proof stands and is unaffected: with PYTHONPYCACHEPREFIX
+exported, the simulation showed 0 pyc inside the clone and 1397 in the
+prefix after a full gate; GATE: PASS 41/41. Options (need approval —
+the A11 scope covered ONLY the job-level placement):
+(a) MOVE the env into the FULL gate STEP: step-level env supports the
+    runner context (`env: PYTHONPYCACHEPREFIX: ${{ runner.temp }}/
+    pcache` inside the FULL-gate step). The warm-up's own pyc land
+    before the gate (in the snapshot → harmless; the warm-up already
+    sets PYTHONDONTWRITEBYTECODE at step level so it writes none).
+(b) The GITHUB_ENV pattern (same as PHASE0_WT): the worktree step adds
+    `echo "PYTHONPYCACHEPREFIX=$RUNNER_TEMP/pycache" >> "$GITHUB_ENV"`
+    — subsequent steps inherit it; no context restriction. Slightly
+    cleaner (one definition point next to the worktree path).
+Both are one-block ci.yml edits. (b) recommended for consistency with
+W-1. NOT applied: outside the A11 approval.
+
+## Phase 11-A12: the invalid job-level env fixed (step-level, approved)
+
+S1 context audit: ci.yml contains exactly six ${{ }} expressions — five
+valid (runs-on matrix ✓, setup-python with ✓, cache key ✓, coverage
+step env/run ✓) and ONE invalid: line 34, the A11 job-level
+`PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache` (jobs.<job_id>.env
+does NOT support the runner context — docs; CI run 44558740064 failed
+instantly, 0 jobs). actionlint NOT RUN (not installed offline).
+Also found: a pre-existing cosmetic defect from the A8 mutation cycle —
+the checkout line carries a doubled `# v5.1.0# v5.1.0` comment
+(committed in 55bad6f); harmless to YAML/parsing, reported here, NOT
+fixed (outside the A12 approval; one-line fix proposed for the next
+approval).
+
+The fix (approved): the job-level env block REMOVED;
+`env: PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache` added to the
+FULL-gate STEP only (step-level env supports the runner context; no
+duplicate keys; the warm-up/bootstrap steps are intentionally NOT
+covered — their pyc are pre-gate and land in the G18 start snapshot,
+which is harmless). Suite after the edit: 669 passed, 1 xfailed.
+
+SIMULATION (fresh clone at c441c9a + patch, fresh venv, CI-exact
+install, every matrix step verbatim, PYTHONDONTWRITEBYTECODE unset at
+job level to match CI): bootstrap+fallback 0; warm-up 0; worktree 0;
+status empty; gate exit 0 → **GATE: PASS, 41/41 G-checks** (669
+passed, 1 xfailed, 0 skipped); **in-tree pyc delta during the gate:
+0** (29 pre-gate pyc exist from the un-prefixed warm-up/bootstrap —
+inside the G18 start snapshot, identical → allowed); prefix pyc: 196.
+NOTE on the prompt's "0 pyc inside the clone" criterion: the approved
+scope covers the GATE step only, so the un-prefixed warm-up/bootstrap
+still write 29 pre-gate pyc in-tree; the G18-relevant criterion — no
+pyc created DURING the gate — IS met (delta 0), which is what prevents
+the CI failure. Necessary but NOT sufficient (CI pyc writes were never
+reproduced locally; CI is the final judge).
+
+## Phase 11-A12 S5: PUSHED — **CI run 44567084480 IS FULLY GREEN**
+
+Per-job raw conclusions from the API (jobs total_count 3, non-empty —
+the startup-failure mode is gone):
+- coverage: success
+- gate (windows-latest, 3.13): success
+- gate (ubuntu-latest, 3.13): success
+URL: https://github.com/varunpadia2005/NiveshDristii/actions/runs/44567084480
+The workflow ran to completion (no startup failure): the A12 fix —
+removing the invalid job-level runner-context env, adding the
+step-level PYTHONPYCACHEPREFIX to the FULL-gate step — is verified in
+production. Bytecode caches went to ${{ runner.temp }}/pycache outside
+the tree; G18 had no pyc violations to flag.
+
+## Phase 11-A13: the support floor raised to >=3.13 (approved)
+
+pyproject.toml: `requires-python` ">=3.11" → ">=3.13" (3.11 was NEVER
+tested anywhere: no 3.11 interpreter exists on this machine, and the
+3.11 CI cells were removed in A7 after CI run 43574549786 proved the
+constraints freeze cannot install on 3.11). Classifiers: none present
+in pyproject.toml — nothing to remove. Tool configs changed per
+approval: [tool.ruff] target-version "py311" → "py313" (pyproject
+:47) and [tool.mypy] python_version "3.11" → "3.13" (:60) — gate-scope
+ruff and mypy results are BYTE-IDENTICAL before/after (baseline and
+after outputs diffed: ruff exit 0 both, mypy "Success: no issues found
+in 158 source files" both — no STOP condition). ci.yml: the doubled
+`# v5.1.0# v5.1.0` checkout comment (committed in 55bad6f during the
+A8 mutation cycle) fixed to a single `# v5.1.0`. docs/RESTORE.md:3's
+floor reference updated. Historical 3.11 mentions in PROGRESS/CHANGELOG
+left untouched (history entries). The pins-guard blind spot on the
+doubled comment is now fixed IN THE FILE but remains unguarded (the
+pins regex still cannot parse a doubled-comment line) — recorded as
+known.
+
+Simulation: fresh clone at d141008 + patch, fresh venv 3.13.7, CI-exact
+install — **pip accepted requires-python ">=3.13"** (no version
+conflict) — every matrix step verbatim (policy 0, bootstrap+fallback 0,
+warm-up 10 passed 0, worktree 0, GATE: **PASS 41/41**, 669 passed/1
+xfailed, G04/G05 step 0).
+
+## Phase 11-A13 S5: PUSHED — **CI run 44576161117 IS FULLY GREEN again, now on the >=3.13 floor**
+
+Per-job raw conclusions from the API (jobs total_count 3):
+- gate (ubuntu-latest, 3.13): success
+- gate (windows-latest, 3.13): success
+- coverage: success
+URL: https://github.com/varunpadia2005/NiveshDristii/actions/runs/44576161117
+Two consecutive fully green runs (44567084480 on the A12 tree, then
+44576161117 with the raised floor). requires-python ">=3.13" verified
+accepted by pip in the CI-exact simulation. The claimed-but-untested
+risk from A7/A12 is CLOSED for the floor itself (the claim now matches
+what is tested).
+
+## Phase 12-A S5: PUSHED — **CI run 44777085656 FULLY GREEN with the three commands implemented**
+
+Per-job raw conclusions from the API (jobs total_count 3):
+- gate (ubuntu-latest, 3.13): success
+- gate (windows-latest, 3.13): success
+- coverage: success
+URL: https://github.com/varunpadia2005/NiveshDristii/actions/runs/44777085656
+Third consecutive fully green run (44567084480, 44576161117, then this
+one with 681 tests — the 12 new data/signals command tests included).
+The PROGRESS note at :953-965 (stubs kept for interface stability) is
+now superseded: all three non-backtest commands are implemented; the
+history entry is left as-is per the no-history-rewrite rule.
+
+## Phase 13-A #1: README command-surface text updated
+
+README.md:62 no longer calls nd data fetch/refresh/signals "stubs
+(Not available yet: no verified data source)" — it describes the real
+P12-A behavior (report-only fetch/refresh; signals via the live model
+bundle; the typed US_NYSE refusal). Edit only; no docs-consistency
+guard extension (the existing guard pattern covers PROGRESS/CLI claims,
+not README; adding one would exceed a 5-line extension).
+
+## Phase 13-A: dogfood findings #2/#4/#5/#6/#7/#8 fixed; #9 disproved; #3 note
+
+Dogfood audit (P12-B) follow-up. Each fix: RED → GREEN → mutation via
+FILE COPIES in a temp dir (no git checkout/stash/reset used; the
+user's stash@{0} untouched — verified identical before/after).
+
+- **#2 (c384f5d)**: _paper_fetch_bars renamed an unnamed DatetimeIndex
+  to "index" instead of "date" — any provider with an unnamed index
+  halted the fund. Fix: rename the first reset_index() column to
+  "date" (marketdata adapter's _to_polars convention). Guard:
+  tests/test_fetch_window.py::TestPaperFetchBarsUnnamedIndex.
+- **#1 (88c8ca3)**: README command-surface text updated (the three
+  commands were no longer stubs).
+- **#4 (aece258)**: load_universe not-found error now names the
+  universe directory contents and the expected file ("Universe not
+  found: 'nope50' (expected …). Available universes: …") — the
+  pre-existing match="Universe not found" assertion preserved. Guard:
+  tests/test_universe_msg_guard.py.
+- **#5/#6 (720e9e4)**: data fetch/refresh help text states the real
+  semantics (--force echoes, nothing cached; --end exclusive). Guard:
+  tests/test_data_commands.py::TestHelpTextDogfood.
+- **#7 (a6a2293)**: src/niveshdristi/__main__.py — `python -m
+  niveshdristi` runs the same CLI. Guard: TestPythonMDunderMain
+  (module --help matches the cli.main invocation; prog-name line
+  skipped). G02/G08/G10 verified by the gate.
+- **#8 (7609b8b + a941fad)**: the tick failure JSON carries
+  next_step: "resume with: nd paper resume --note …" (amendment F
+  halt path). Guard: TestTickHaltHint (a frame that fetches fine but
+  lacks "close" → halt). Follow-up a941fad: the guard originally set
+  the adapter fetch on the CLASS without restoring — 4 test_marketdata
+  tests failed in the gate; switched to monkeypatch (auto-restore).
+  Ledger/snapshot bytes untouched.
+- **#9 DISPROVED**: nd models already prints data_status for all 16
+  models (all four named stubs marked "stub"); the audit finding was
+  an artifact of reading truncated output. No change.
+
+- **#3 — Fetch composition options (DO NOT IMPLEMENT, needs decision)**:
+  three divergent fetch shapes exist: (1) YFinanceClient.prices()
+  (adapter; returns PriceSeries with raw+adjusted, OHLCV-only columns,
+  PIT as_of filter); (2) _paper_fetch_bars (cli; resets the yfinance
+  frame, keeps ALL columns incl. dividends/splits; auto_adjust=True);
+  (3) signals generate's adjusted frame + adj_* aliases for the
+  ta_ensemble legacy indicators. Options: (i) extend YFinanceClient
+  prices() with an optional include_adj_aliases flag and have
+  signals/_paper_fetch_bars consume it — touches markets/ + cli only,
+  no engine/core edit; (ii) introduce a services-layer fetch service
+  wrapping the adapter and migrate both cli call sites — services/cli
+  edit, no engine/core; (iii) leave as-is and document the divergence —
+  zero code. RECOMMENDATION: (iii) for now — all three shapes are
+  tested and pinned by guards; consolidating before the NSE-2026
+  calendar lands would churn the paper path for no behavioral gain.
+  None of the options needs an engine/core edit.
+
+## Phase 13-B: the 2 ubuntu-only CI failures fixed (triage 44864471561)
+
+Triage: the coverage job log of the red run named the 2 failures —
+BOTH Phase 13-A tests, no older test affected:
+1. TestHelpTextDogfood::test_force_flag_documents_no_cache — the
+   regex `--end[^⌐│]*?exclusive` over raw r.output failed because
+   typer/rich emitted ANSI-colored, box-furniture-wrapped help on the
+   runner (FORCE_COLOR-class behavior; the CI traceback shows
+   \x1b[1m sequences) and rich wrapped the --end help across cells.
+2. TestPythonMDunderMain::test_module_help_matches_cli_help — the two
+   help outputs embed DIFFERENT prog names ('python -m niveshdristi'
+   vs '-c') and rich pads every line to different box widths; the
+   index-based comparison could never pass across invocations.
+Env matrix reproduction: FORCE_COLOR=1 reproduced failure 1 locally
+(raw output above); COLUMNS 80/200, NO_COLOR, TERM=dumb and a PATH
+without the nd script all passed (the failures are ANSI/wrap-specific).
+
+Fix (tests/test_data_commands.py, P13-A tests only): a shared
+_plain_cli_text() normalizer (strip ANSI escapes + rich table
+furniture + collapse whitespace); the help test asserts the semantics
+in normalized text; the module test drops the usage line (prog-name
+dependent) and compares the full command tree remainder. What the
+tests prove is UNCHANGED. Mutations (both detected): --end help loses
+'exclusive' -> FAIL; __main__ renders a different command tree ->
+FAIL. Verified green under the full env matrix (FORCE_COLOR, COLUMNS
+80/200, NO_COLOR, TERM=dumb) and offline simulation GATE: PASS 41/41.
+
+CI run 44870432495 (head d7edbe2): **all three jobs success** —
+ubuntu gate green on the same tree that was red in 44864471561.
+
+## Phase 14-B: US-market data checklist (docs only)
+
+docs/US_DATA_CHECKLIST.md: every external US input derived from the
+code (file:line cited — costs.yaml 12 null fields, tax.yaml 6,
+holidays_us.yaml empty, benchmark_symbol="", fx.py FxRate contract,
+us_adapter.py shell roles, the 4 stub-model markers), each with its
+destination, validation citation, before/after behavior, a
+"SOURCE REQUIRED" slot (no data of any kind), owner, effort and the
+"US usable" dependency order. Stub-model traceability table included.
+Links: DoD register P14-B update.

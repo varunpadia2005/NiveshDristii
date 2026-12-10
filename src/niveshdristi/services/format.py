@@ -70,3 +70,16 @@ def format_date(d: date | str) -> str:
     if isinstance(d, str):
         return d[:10]
     return d.isoformat()
+
+
+def format_money_code(amount: float, currency_code: str = "") -> str:
+    """Format using the grouping configured for the matching market profile."""
+    from niveshdristi.markets.context import profile_for_currency
+
+    profile = profile_for_currency(currency_code)
+    if profile is None:
+        class WesternGrouping:
+            digit_grouping = "western"
+
+        return format_money(amount, WesternGrouping())
+    return format_money(amount, profile)

@@ -22,14 +22,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.13"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       # Pinned by COMMIT SHA (resolved P11-A4 via `git ls-remote` against
       # the official action repos; lightweight tags, commit dates checked,
       # double cross-checked). Docs/CI.md lists the procedure.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0# v5.1.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0   # full history: the gate diffs against 82f76d8
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -53,20 +53,60 @@ jobs:
           pip install -c constraints/ci-constraints.txt -e ".[dev]"
 
       - name: Fixture bootstrap (F2 option A)
-        run: python tests/create_fixtures.py
+        run: |
+          python tests/create_fixtures.py
+          # P11-A8-S2 (RC-5 fallback, approved): the bootstrap rewrites the
+          # tracked JSON fixtures with native-CRLF bytes on Windows while
+          # the index is LF-normalized (autocrlf=input); the CONTENT is
+          # identical modulo line endings (git diff --ignore-cr-at-eol is
+          # empty — proven in the run report), so restore the tracked
+          # bytes to keep G01 clean.
+          git checkout -- tests/fixtures/
+          # P11-A8-S2 (RC-5 fallback, approved): the bootstrap rewrites the
+          # tracked JSON fixtures with native-CRLF bytes on Windows while
+          # the index is LF-normalized (autocrlf=input); the CONTENT is
+          # identical modulo line endings (git diff --ignore-cr-at-eol is
+          # empty — proven in the run report), so restore the tracked
+          # bytes to keep G01 clean.
+          # P11-A8-S2 (RC-5 fallback, approved): the bootstrap rewrites the
+          # tracked JSON fixtures with native-CRLF bytes on Windows while
+          # the index is LF-normalized (autocrlf=input); the CONTENT is
+          # identical modulo line endings (git diff --ignore-cr-at-eol is
+          # empty — proven in the run report), so restore the tracked
+          # bytes to keep G01 clean.
 
       - name: Phase0 worktree for the legacy comparison
         shell: bash
         run: |
-          git worktree add phase0_wt 82f76d8
-          cp tools/dump_config.py tools/compare_backtest.py phase0_wt/tools/
-          mkdir -p phase0_wt/tests/fixtures
-          cp tests/fixtures/prices_reliance_30d.parquet phase0_wt/tests/fixtures/
+          # P11-A9 W-1: the worktree lives OUTSIDE the repo tree
+          # ($RUNNER_TEMP) so G01 sees no untracked phase0_wt/ directory.
+          # RUNNER_TEMP may contain backslashes on Windows; bash replaces
+          # them with forward slashes so mkdir/cp/git get MSYS-safe paths
+          # (cygpath is NOT available on ubuntu, hence the bash idiom).
+          WT="$(cd "$RUNNER_TEMP" && pwd)/phase0_wt" || exit 1
+          echo "PHASE0_WT=$WT" >> "$GITHUB_ENV"
+          git worktree add "$WT" 82f76d8
+          mkdir -p "$WT/tools"
+          cp tools/dump_config.py tools/compare_backtest.py "$WT/tools/"
+          mkdir -p "$WT/tests/fixtures"
+          cp tests/fixtures/prices_reliance_30d.parquet "$WT/tests/fixtures/"
+
+      - name: Warm up legacy characterization fixtures
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest tests/test_characterization.py -q -p no:cacheprovider
 
       - name: FULL gate (ruff + mypy + pytest + literal guard + legacy equality)
         shell: bash
+        # P11-A12 (approved): step-level env — the runner context IS
+        # available here (unlike job-level env, which made run
+        # 44558740064 fail at startup). Bytecode caches land OUTSIDE the
+        # repo tree, so G18 cannot see them.
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
         run: |
-          python tools/phase1_gate.py --phase0 phase0_wt | tee gate.log
+          python tools/phase1_gate.py --phase0 "$PHASE0_WT" | tee gate.log
           exit "${PIPESTATUS[0]}"
 
       - name: G04/G05 must have RUN (never skipped)
@@ -78,6 +118,12 @@ jobs:
             exit 1
           fi
           grep -q "GATE: PASS" gate.log || { echo "GATE did not PASS"; exit 1; }
+      - name: Diagnose gate failure (names failing tests)
+        if: failure()
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest tests -q -rf --tb=short -p no:cacheprovider -x --maxfail=5
 
   coverage:
     runs-on: ubuntu-latest
@@ -94,7 +140,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install -c constraints/ci-constraints.txt -e ".[dev]"
       - name: Fixture bootstrap
-        run: python tests/create_fixtures.py
+        run: |
+          python tests/create_fixtures.py
+          # P11-A8-S2 (RC-5 fallback, approved): the bootstrap rewrites the
+          # tracked JSON fixtures with native-CRLF bytes on Windows while
+          # the index is LF-normalized (autocrlf=input); the CONTENT is
+          # identical modulo line endings (git diff --ignore-cr-at-eol is
+          # empty — proven in the run report), so restore the tracked
+          # bytes to keep G01 clean.
+          git checkout -- tests/fixtures/
+          # P11-A8-S2 (RC-5 fallback, approved): the bootstrap rewrites the
+          # tracked JSON fixtures with native-CRLF bytes on Windows while
+          # the index is LF-normalized (autocrlf=input); the CONTENT is
+          # identical modulo line endings (git diff --ignore-cr-at-eol is
+          # empty — proven in the run report), so restore the tracked
+          # bytes to keep G01 clean.
+          git checkout -- tests/fixtures/
+          # P11-A8-S2 (RC-5 fallback, approved): the bootstrap rewrites the
+          # tracked JSON fixtures with native-CRLF bytes on Windows while
+          # the index is LF-normalized (autocrlf=input); the CONTENT is
+          # identical modulo line endings (git diff --ignore-cr-at-eol is
+          # empty — proven in the run report), so restore the tracked
+          # bytes to keep G01 clean.
+          git checkout -- tests/fixtures/
       - name: Coverage (log summary only, no upload action)
         env:
           COVERAGE_FILE: ${{ runner.temp }}/.coverage
